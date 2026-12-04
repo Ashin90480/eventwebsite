@@ -36,6 +36,7 @@ if (!parsed.success) {
 export const env = parsed.data;
 const configuredClientOrigins = env.CLIENT_ORIGIN.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
 const productionClientOrigin = 'https://eventwebsite-tawny.vercel.app';
+const productionRuntime = env.NODE_ENV === 'production' || process.env.RENDER === 'true';
 export const clientOrigins = [
   ...new Set([
     ...configuredClientOrigins,
@@ -44,13 +45,13 @@ export const clientOrigins = [
 ];
 const publicAppUrlIsLocal =
   env.PUBLIC_APP_URL && /^https?:\/\/(?:localhost|127(?:\.\d{1,3}){3})(?::\d+)?(?:\/|$)/i.test(env.PUBLIC_APP_URL);
-const defaultPublicAppUrl = env.NODE_ENV === 'production'
+const defaultPublicAppUrl = productionRuntime
   ? productionClientOrigin
   : configuredClientOrigins[0] || 'http://localhost:5173';
 export const publicAppUrl = (
-  env.NODE_ENV === 'production' && publicAppUrlIsLocal
+  productionRuntime && publicAppUrlIsLocal
     ? productionClientOrigin
     : env.PUBLIC_APP_URL || defaultPublicAppUrl
 ).replace(/\/$/, '');
-export const demoEnabled = env.ENABLE_DEMO_LOGIN && env.NODE_ENV !== 'production';
+export const demoEnabled = env.ENABLE_DEMO_LOGIN && !productionRuntime;
 export const mailConfigured = env.NODE_ENV !== 'test' && Boolean(env.SMTP_HOST);
