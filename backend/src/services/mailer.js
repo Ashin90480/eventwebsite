@@ -28,6 +28,12 @@ const when = (d) =>
     timeStyle: 'short',
   });
 
+const senderAddress = () => {
+  const configured = env.MAIL_FROM?.trim();
+  if (configured && !/@(?:yourcollege\.edu|eventqr\.local)\b/i.test(configured)) return configured;
+  return env.SMTP_USER || 'EventQR <no-reply@eventqr.local>';
+};
+
 /**
  * E-mails the participant their personal QR ticket. Never throws: the outcome is
  * recorded on the registration (emailStatus) so coordinators can see and resend.
@@ -74,7 +80,7 @@ export async function deliverTicket(registrationDbId) {
 </div>`;
 
     await getTransport().sendMail({
-      from: env.MAIL_FROM || env.SMTP_USER || 'EventQR <no-reply@eventqr.local>',
+      from: senderAddress(),
       to: student.email,
       subject: `Your ticket for ${event.name}`,
       text,
