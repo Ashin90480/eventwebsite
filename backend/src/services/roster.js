@@ -47,6 +47,7 @@ const PROJECT = {
     source: 1,
     qrRevoked: 1,
     emailStatus: 1,
+    emailError: 1,
     registeredAt: '$createdAt',
     answers: 1,
     name: '$s.name',

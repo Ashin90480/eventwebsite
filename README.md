@@ -90,7 +90,7 @@ Rules that are enforced on the server (not just in the UI):
 * "Lost your ticket?" always answers the same way, so it cannot be used to find out who is registered.
 * Coordinator additions and imports always get a seat (the limit only gates public sign-ups).
 
-**E-mail setup.** Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (any SMTP provider: Gmail app password, Brevo, SES, Mailgun…) and `PUBLIC_APP_URL` (your Vercel URL, used in the ticket link). Without `SMTP_HOST` nothing is sent, registration still works, and the ticket page shows the QR. E-mail runs in the background; each participant's `emailStatus` (sent / failed / not e-mailed) is visible and can be re-sent.
+**E-mail setup.** Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, and `SMTP_PASS` (any SMTP provider: Gmail app password, Brevo, SES, Mailgun…). Set `MAIL_FROM` only if your provider requires a different sender; it defaults to `SMTP_USER`. Also set `PUBLIC_APP_URL` to your Vercel URL for ticket links. Without `SMTP_HOST` nothing is sent, registration still works, and the ticket page shows the QR. E-mail runs in the background; each participant's `emailStatus` (sent / failed / not e-mailed) is visible and can be re-sent.
 
 ## Testing
 

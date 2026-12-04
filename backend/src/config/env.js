@@ -53,4 +53,4 @@ export const publicAppUrl = (
     : env.PUBLIC_APP_URL || defaultPublicAppUrl
 ).replace(/\/$/, '');
 export const demoEnabled = env.ENABLE_DEMO_LOGIN && env.NODE_ENV !== 'production';
-export const mailConfigured = Boolean(env.SMTP_HOST);
+export const mailConfigured = env.NODE_ENV !== 'test' && Boolean(env.SMTP_HOST);

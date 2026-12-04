@@ -79,6 +79,7 @@ before(async () => {
     { name: 'Coord B', email: 'b@college.edu', passwordHash: hash },
   ]);
   app = (await import('../src/app.js')).createApp();
+  assert.equal((await import('../src/config/env.js')).mailConfigured, false);
   tokenA = await login('a@college.edu', 'Password@123');
   tokenB = await login('b@college.edu', 'Password@123');
 });

@@ -137,7 +137,8 @@ router.post('/:rid/resend', async (req, res) => {
   if (reg.qrRevoked) throw new AppError(409, 'QR_REVOKED', 'This QR code is revoked. Regenerate it first.');
   const result = await deliverTicket(reg._id);
   await audit(req, req.event, 'registration.resend', `${reg.registrationId}: ${result}`);
-  res.json({ emailStatus: result });
+  const updated = result === 'failed' ? await getRosterRow(req.event._id, reg._id) : null;
+  res.json({ emailStatus: result, emailError: updated?.emailError || '' });
 });
 
 /* ---------- QR for one participant ---------- */

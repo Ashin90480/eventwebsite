@@ -107,7 +107,7 @@ function ParticipantModal({ rid, event, onClose, onChanged, changeStatus }) {
       const result = await fn();
       if (result?.emailStatus === 'sent') toast.success('Ticket e-mail sent');
       else if (result?.emailStatus === 'skipped') toast.error('Mail server is not configured. Nothing was sent.');
-      else if (result?.emailStatus === 'failed') toast.error('Ticket e-mail failed. Check the server SMTP settings and retry.');
+      else if (result?.emailStatus === 'failed') toast.error(result.emailError || 'Ticket e-mail failed. Check the server SMTP settings and retry.');
       else if (okMsg) toast.success(okMsg);
       await load();
       onChanged();
@@ -201,6 +201,7 @@ function ParticipantModal({ rid, event, onClose, onChanged, changeStatus }) {
                     <Button size="sm" variant="ghost" loading={busy === 'revoke'} onClick={() => run('revoke', () => api.post(`${base}/qr/revoke`), 'QR revoked')}>Revoke QR</Button>
                   </div>
                   <p className="mt-2 text-xs text-slate-500">{(EMAIL_LABEL[row.emailStatus] || EMAIL_LABEL.none)[1]}</p>
+                  {row.emailStatus === 'failed' && row.emailError && <p className="mt-1 break-words text-xs text-red-700">{row.emailError}</p>}
                 </>
               ) : row.qrRevoked ? (
                 <div className="rounded-xl bg-red-50 p-4 text-sm text-red-800">

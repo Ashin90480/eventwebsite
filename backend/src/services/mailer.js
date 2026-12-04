@@ -74,7 +74,7 @@ export async function deliverTicket(registrationDbId) {
 </div>`;
 
     await getTransport().sendMail({
-      from: env.MAIL_FROM || 'EventQR <no-reply@eventqr.local>',
+      from: env.MAIL_FROM || env.SMTP_USER || 'EventQR <no-reply@eventqr.local>',
       to: student.email,
       subject: `Your ticket for ${event.name}`,
       text,
