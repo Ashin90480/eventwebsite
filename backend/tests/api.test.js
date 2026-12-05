@@ -245,8 +245,8 @@ describe('events', () => {
   });
 });
 
-describe('event organizers and edit approvals', () => {
-  it('limits organizers to one event, approves detail edits, and saves question edits directly', async () => {
+describe('assigned event organizer access', () => {
+  it('grants full management of the assigned event without crossing event boundaries', async () => {
     const event = await makeEvent(tokenAdmin, { name: 'Organizer Managed Event' });
     const otherEvent = await makeEvent(tokenAdmin, { name: 'Another Event' });
     const forbiddenCreate = await api('post', `/api/events/${event.id}/organizers`, tokenA).send({
@@ -280,28 +280,36 @@ describe('event organizers and edit approvals', () => {
     assert.equal((await api('get', `/api/events/${event.id}`, organizerToken)).status, 200);
     assert.equal((await api('get', `/api/events/${otherEvent.id}`, organizerToken)).status, 404);
     assert.equal((await api('post', '/api/events', organizerToken).send({})).status, 403);
-    const directEdit = await api('put', `/api/events/${event.id}`, organizerToken).send({ name: 'Unapproved Change' });
-    assert.equal(directEdit.status, 403);
-    assert.equal(directEdit.body.error.code, 'EDIT_REQUIRES_APPROVAL');
-    assert.equal((await api('get', `/api/events/${otherEvent.id}/registrations`, organizerToken)).status, 404);
-
-    const requested = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
-      name: 'Approved Event Name',
-      description: 'Updated event details',
+    assert.equal((await api('get', '/api/admin/coordinators', organizerToken)).status, 403);
+    const directEdit = await api('put', `/api/events/${event.id}`, organizerToken).send({
+      name: 'Organizer Edited Event',
+      registration: { open: false, capacity: 100 },
     });
-    assert.equal(requested.status, 201, JSON.stringify(requested.body));
-    assert.equal(requested.body.item.status, 'pending');
-    assert.equal((await api('get', `/api/events/${event.id}`, tokenAdmin)).body.event.name, 'Organizer Managed Event');
-    assert.equal((await api('post', `/api/events/${event.id}/edit-requests/${requested.body.item.id}/review`, organizerToken)
-      .send({ decision: 'approve' })).status, 403);
+    assert.equal(directEdit.status, 200, JSON.stringify(directEdit.body));
+    assert.equal(directEdit.body.event.name, 'Organizer Edited Event');
+    assert.equal(directEdit.body.event.registration.open, false);
+    assert.equal(directEdit.body.event.registration.capacity, 100);
+    assert.equal((await api('get', `/api/events/${otherEvent.id}/registrations`, organizerToken)).status, 404);
+    assert.equal((await api('get', `/api/events/${otherEvent.id}/organizers`, organizerToken)).status, 404);
+    assert.equal((await api('delete', `/api/events/${otherEvent.id}`, organizerToken)).status, 404);
 
-    const approved = await api('post', `/api/events/${event.id}/edit-requests/${requested.body.item.id}/review`, tokenAdmin)
-      .send({ decision: 'approve' });
-    assert.equal(approved.status, 200, JSON.stringify(approved.body));
-    assert.equal(approved.body.item.status, 'approved');
-    const updatedEvent = await api('get', `/api/events/${event.id}`, tokenAdmin);
-    assert.equal(updatedEvent.body.event.name, 'Approved Event Name');
-    assert.equal(updatedEvent.body.event.description, 'Updated event details');
+    const createdByOrganizer = await api('post', `/api/events/${event.id}/organizers`, organizerToken).send({
+      name: 'Second Event Organizer',
+      email: 'second-organizer@college.edu',
+      password: 'SecondPass@123',
+    });
+    assert.equal(createdByOrganizer.status, 201, JSON.stringify(createdByOrganizer.body));
+    const assignedToOrganizer = await api('get', `/api/events/${event.id}/organizers`, organizerToken);
+    assert.deepEqual(assignedToOrganizer.body.items.map((item) => item.email).sort(), [
+      'organizer@college.edu',
+      'second-organizer@college.edu',
+    ]);
+    assert.equal((await api('get', `/api/events/${event.id}/organizers`, tokenA)).status, 404);
+    assert.equal((await api('delete', `/api/events/${event.id}/organizers/${createdByOrganizer.body.item.id}`, organizerToken)).status, 200);
+    assert.equal((await api('post', '/api/auth/login').send({
+      email: 'second-organizer@college.edu',
+      password: 'SecondPass@123',
+    })).status, 401);
 
     const proposedFields = [
       { key: 'name', label: 'Name', type: 'text', required: true },
@@ -329,31 +337,14 @@ describe('event organizers and edit approvals', () => {
     assert.equal(editedQuestions.status, 200, JSON.stringify(editedQuestions.body));
     assert.equal(editedQuestions.body.event.registration.fields[2].label, 'Food choice');
     assert.deepEqual(editedQuestions.body.event.registration.fields[2].options, ['Vegetarian', 'Vegan', 'No preference']);
-    const editRequests = await api('get', `/api/events/${event.id}/edit-requests`, organizerToken);
-    assert.ok(editRequests.body.items.every((item) => item.type === 'event_details'));
-    const unauthorizedQuestionRequest = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
+    const questionApprovalRequest = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
       type: 'registration_questions',
       fields: proposedFields,
     });
-    assert.equal(unauthorizedQuestionRequest.status, 400);
+    assert.equal(questionApprovalRequest.status, 400);
 
-    const invalidScope = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
-      registration: { capacity: 100 },
-    });
-    assert.equal(invalidScope.status, 400);
-
-    const rejectedRequest = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
-      venue: 'Proposed venue',
-    });
-    assert.equal(rejectedRequest.status, 201);
-    const rejected = await api('post', `/api/events/${event.id}/edit-requests/${rejectedRequest.body.item.id}/review`, tokenAdmin)
-      .send({ decision: 'reject', note: 'Please confirm the venue first.' });
-    assert.equal(rejected.status, 200);
-    assert.equal(rejected.body.item.status, 'rejected');
-    assert.equal(rejected.body.item.reviewNote, 'Please confirm the venue first.');
-    assert.notEqual((await api('get', `/api/events/${event.id}`, tokenAdmin)).body.event.venue, 'Proposed venue');
-
-    assert.equal((await api('delete', `/api/events/${event.id}/organizers/${created.body.item.id}`, tokenAdmin)).status, 200);
+    assert.equal((await api('delete', `/api/events/${event.id}`, organizerToken)).status, 200);
+    assert.equal((await api('get', `/api/events/${event.id}`, tokenAdmin)).status, 404);
     const revokedLogin = await api('post', '/api/auth/login').send({
       email: 'organizer@college.edu',
       password: 'OrganizerPass@123',

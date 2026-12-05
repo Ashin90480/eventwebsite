@@ -63,7 +63,8 @@ export default function EventDetail() {
 
   const ready = event && event.id === eventId;
   const isOrganizer = user?.role === 'event_organizer';
-  const canManageEvent = !isOrganizer;
+  const canManageEvent = ['admin', 'coordinator', 'event_organizer'].includes(user?.role);
+  const canCreateEvent = user?.role !== 'event_organizer';
   const registrationUrl = publicRegistrationUrl(event);
 
   useEffect(() => {
@@ -145,11 +146,13 @@ export default function EventDetail() {
         title={event.name}
         actions={
           <>
+            {canCreateEvent && (
+              <Link to="/events?new=1">
+                <Button variant="secondary" icon={Plus}>New event</Button>
+              </Link>
+            )}
             {canManageEvent && (
               <>
-                <Link to="/events?new=1">
-                  <Button variant="secondary" icon={Plus}>New event</Button>
-                </Link>
                 <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>
                   Edit
                 </Button>

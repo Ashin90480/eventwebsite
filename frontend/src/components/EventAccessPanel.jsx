@@ -3,8 +3,7 @@ import { Check, UserPlus, X } from 'lucide-react';
 import { api, errMsg } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { fmtDateTime } from '../format.js';
-import EventForm from './EventForm.jsx';
-import { Badge, Button, Card, ConfirmDialog, CopyButton, Field, Input, Modal } from './ui.jsx';
+import { Badge, Button, Card, ConfirmDialog, CopyButton, Field, Input } from './ui.jsx';
 
 const CHANGE_LABELS = {
   name: 'Event name',
@@ -70,6 +69,7 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const isOrganizer = user?.role === 'event_organizer';
+  const canManageOrganizers = isAdmin || isOrganizer;
   const loginUrl = `${window.location.origin}/login`;
   const [organizers, setOrganizers] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -79,7 +79,6 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
   const [draft, setDraft] = useState({ name: '', email: '', password: '', confirmPassword: '' });
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
-  const [requestOpen, setRequestOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState(null);
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -89,7 +88,7 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
     setLoading(true);
     setLoadError('');
     const requestsPromise = api.get(`/events/${event.id}/edit-requests`);
-    const organizersPromise = isAdmin ? api.get(`/events/${event.id}/organizers`) : Promise.resolve(null);
+    const organizersPromise = canManageOrganizers ? api.get(`/events/${event.id}/organizers`) : Promise.resolve(null);
     Promise.all([requestsPromise, organizersPromise])
       .then(([requestResponse, organizerResponse]) => {
         if (!active) return;
@@ -103,7 +102,7 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [event.id, isAdmin, refreshKey]);
+  }, [event.id, canManageOrganizers, refreshKey]);
 
   async function createOrganizer(e) {
     e.preventDefault();
@@ -156,22 +155,12 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
     }
   }
 
-  async function requestChanges(payload) {
-    try {
-      await api.post(`/events/${event.id}/edit-requests`, payload);
-      setRequestOpen(false);
-      setRefreshKey((key) => key + 1);
-    } catch (err) {
-      throw new Error(errMsg(err));
-    }
-  }
-
   return (
     <div className="space-y-6">
-      {isAdmin && (
+      {canManageOrganizers && (
         <Card className="p-5">
           <h2 className="mb-1 flex items-center gap-2 font-semibold text-ink"><UserPlus className="size-4 text-brand-600" /> Event organizers</h2>
-          <p className="mb-4 text-sm text-slate-600">Each organizer account can access this event only. Share the sign-in link and password with them.</p>
+          <p className="mb-4 text-sm text-slate-600">Organizers have full access to this event only, including editing or deleting it and managing its organizer accounts. Share the sign-in link and password with them.</p>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
             <a href={loginUrl} className="break-all font-medium text-brand-700 hover:underline">{loginUrl}</a>
             <CopyButton text={loginUrl} label="Copy sign-in link" variant="ghost" />
@@ -217,16 +206,6 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
         </Card>
       )}
 
-      {isOrganizer && (
-        <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-          <div>
-            <h2 className="font-semibold text-ink">Request event changes</h2>
-            <p className="mt-1 text-sm text-slate-600">Submit event detail changes for admin approval. Changes apply only after approval.</p>
-          </div>
-          <Button onClick={() => setRequestOpen(true)}>Request changes</Button>
-        </Card>
-      )}
-
       <Card className="p-5">
         <h2 className="mb-4 font-semibold text-ink">{isAdmin ? 'Organizer edit requests' : 'My edit requests'}</h2>
         {loadError && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p>}
@@ -242,10 +221,6 @@ export default function EventAccessPanel({ event, onEventUpdated }) {
         )}
       </Card>
 
-      <Modal open={requestOpen} onClose={() => setRequestOpen(false)} title="Request event detail changes" size="lg">
-        <p className="mb-4 text-sm text-slate-600">Your proposed event name, description, dates, venue, or poster will be sent to the admin for approval.</p>
-        <EventForm event={event} detailsOnly onSubmit={requestChanges} onCancel={() => setRequestOpen(false)} submitLabel="Send for approval" />
-      </Modal>
       <ConfirmDialog
         open={Boolean(revokeTarget)}
         danger

@@ -111,6 +111,12 @@ function requireRole(req, role, message) {
   if (req.user.role !== role) throw new AppError(403, 'FORBIDDEN', message);
 }
 
+function requireAdminOrAssignedOrganizer(req) {
+  if (!['admin', 'event_organizer'].includes(req.user.role)) {
+    throw new AppError(403, 'FORBIDDEN', 'Admin or assigned event organizer access required.');
+  }
+}
+
 function organizerView(user) {
   return { id: user._id, name: user.name, email: user.email, active: user.active, createdAt: user.createdAt };
 }
@@ -204,7 +210,7 @@ router.get('/:eventId', loadEvent, async (req, res) => {
 });
 
 router.get('/:eventId/organizers', loadEvent, async (req, res) => {
-  requireRole(req, 'admin', 'Admin access required.');
+  requireAdminOrAssignedOrganizer(req);
   const users = await Coordinator.find({ role: 'event_organizer', assignedEventId: req.event._id })
     .select('name email active createdAt')
     .sort({ createdAt: 1 })
@@ -213,7 +219,7 @@ router.get('/:eventId/organizers', loadEvent, async (req, res) => {
 });
 
 router.post('/:eventId/organizers', loadEvent, async (req, res) => {
-  requireRole(req, 'admin', 'Admin access required.');
+  requireAdminOrAssignedOrganizer(req);
   const data = organizerInput.parse(req.body);
   const passwordHash = await bcrypt.hash(data.password, 12);
   try {
@@ -249,7 +255,7 @@ router.post('/:eventId/organizers', loadEvent, async (req, res) => {
 });
 
 router.delete('/:eventId/organizers/:organizerId', loadEvent, async (req, res) => {
-  requireRole(req, 'admin', 'Admin access required.');
+  requireAdminOrAssignedOrganizer(req);
   if (!mongoose.isValidObjectId(req.params.organizerId)) throw new AppError(404, 'NOT_FOUND', 'Organizer not found.');
   const user = await Coordinator.findOneAndUpdate(
     { _id: req.params.organizerId, role: 'event_organizer', assignedEventId: req.event._id, active: true },
@@ -371,9 +377,6 @@ router.put('/:eventId/registration/questions', loadEvent, async (req, res) => {
 });
 
 router.put('/:eventId', loadEvent, async (req, res) => {
-  if (req.user.role === 'event_organizer') {
-    throw new AppError(403, 'EDIT_REQUIRES_APPROVAL', 'Event organizers must request event detail changes for admin approval.');
-  }
   const ev = req.event;
   const patch = eventSchema.partial().parse(req.body);
   const merged = {
@@ -405,7 +408,6 @@ router.put('/:eventId', loadEvent, async (req, res) => {
 });
 
 router.delete('/:eventId', loadEvent, async (req, res) => {
-  if (req.user.role === 'event_organizer') throw new AppError(403, 'FORBIDDEN', 'Event organizers cannot delete events.');
   const id = req.event._id;
   // Children first so a partial failure never leaves orphans pointing at a missing event.
   await Attendance.deleteMany({ eventId: id });

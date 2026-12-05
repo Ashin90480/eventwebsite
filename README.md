@@ -170,7 +170,7 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 
 Each event's public registration form displays only its configured questions. Required short-answer questions labelled Name and Email (or Email ID) are automatically stored as participant identity fields for duplicate checks and ticket delivery. Events without both questions show their configured questions but cannot accept registrations until the form is completed.
 
-Admins can assign email/password event-organizer accounts to individual events. Organizers can access only their assigned event workspace and save participant registration question changes directly. Event-detail changes still require admin approval.
+Admins can assign email/password event-organizer accounts to individual events. Assigned organizers have full management access to that event only: they can edit event details and settings, manage participants and questions, use QR/attendance/reports, manage other organizers, and delete the event. They cannot access other events, create events, or manage global coordinator accounts.
 
 Integrity is enforced by unique indexes, not UI checks: `{eventId, studentId}`, `{eventId, registrationId}`, `{qrTokenHash}` on registrations, and `{eventRegistrationId}` on attendance.
 
