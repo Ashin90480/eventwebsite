@@ -8,7 +8,6 @@ import QrImage from '../components/QrImage.jsx';
 import RegistrationQuestionsModal from '../components/RegistrationQuestionsModal.jsx';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorNote, Field, IconButton, Input, Modal, PageHeader, Pagination, Select, Skeleton } from '../components/ui.jsx';
 import { useToast } from '../components/toast.jsx';
-import { useAuth } from '../auth.jsx';
 import { useEvent } from '../eventContext.jsx';
 import { REG_STATUS, YEARS, fmtDateTime, waLink } from '../format.js';
 
@@ -243,7 +242,6 @@ function ParticipantModal({ rid, event, onClose, onChanged, changeStatus }) {
 /* ---------- page ---------- */
 function StudentsInner() {
   const { event, refresh, setEvent } = useEvent();
-  const { user } = useAuth();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -518,12 +516,11 @@ function StudentsInner() {
       {editingQuestions && (
         <RegistrationQuestionsModal
           event={event}
-          isOrganizer={user?.role === 'event_organizer'}
           onClose={() => setEditingQuestions(false)}
           onSaved={(updatedEvent) => {
-            if (updatedEvent) setEvent(updatedEvent);
+            setEvent(updatedEvent);
             setEditingQuestions(false);
-            toast.success(updatedEvent ? 'Registration questions saved' : 'Questions sent for admin approval');
+            toast.success('Registration questions saved');
           }}
         />
       )}

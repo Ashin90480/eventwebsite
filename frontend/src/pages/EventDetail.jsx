@@ -26,6 +26,7 @@ const ACTION_LABEL = {
   'event.edit_request': 'Organizer requested event changes',
   'event.edit_request.approved': 'Organizer changes approved',
   'event.edit_request.rejected': 'Organizer changes rejected',
+  'registration.questions.update': 'Registration questions updated',
   'registration.add': 'Participant added',
   'registration.public': 'Online registration',
   'registration.import': 'Import',

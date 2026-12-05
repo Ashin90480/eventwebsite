@@ -138,6 +138,7 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 | `PATCH /api/admin/coordinators/:id` | Admin-only update coordinator name/email, optionally reset password, and set total event limit |
 | `POST /api/admin/coordinators/:id/event-slot` | Admin-only grant of one additional event creation |
 | `GET/PUT/DELETE /api/events/:eventId` | Detail / edit / delete (cascades registrations + attendance) |
+| `PUT /api/events/:eventId/registration/questions` | Save participant questions; assigned event organizers can edit these directly |
 | `GET /api/events/:eventId/audit` | Last 100 audit entries |
 | `GET/POST /api/events/:eventId/registrations` | Roster (search, department, academicYear, status, sort, page) / add participant |
 | `GET /api/events/:eventId/registrations/meta` | Distinct departments and years |
@@ -169,7 +170,7 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 
 Each event's public registration form displays only its configured questions. Required short-answer questions labelled Name and Email (or Email ID) are automatically stored as participant identity fields for duplicate checks and ticket delivery. Events without both questions show their configured questions but cannot accept registrations until the form is completed.
 
-Admins can assign email/password event-organizer accounts to individual events. Organizers can access only their assigned event workspace; requested changes to event details or participant registration questions remain pending until an admin approves them.
+Admins can assign email/password event-organizer accounts to individual events. Organizers can access only their assigned event workspace and save participant registration question changes directly. Event-detail changes still require admin approval.
 
 Integrity is enforced by unique indexes, not UI checks: `{eventId, studentId}`, `{eventId, registrationId}`, `{qrTokenHash}` on registrations, and `{eventRegistrationId}` on attendance.
 

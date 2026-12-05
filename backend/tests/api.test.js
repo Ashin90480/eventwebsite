@@ -246,7 +246,7 @@ describe('events', () => {
 });
 
 describe('event organizers and edit approvals', () => {
-  it('limits organizers to one event and applies only admin-approved detail changes', async () => {
+  it('limits organizers to one event, approves detail edits, and saves question edits directly', async () => {
     const event = await makeEvent(tokenAdmin, { name: 'Organizer Managed Event' });
     const otherEvent = await makeEvent(tokenAdmin, { name: 'Another Event' });
     const forbiddenCreate = await api('post', `/api/events/${event.id}/organizers`, tokenA).send({
@@ -306,23 +306,36 @@ describe('event organizers and edit approvals', () => {
     const proposedFields = [
       { key: 'name', label: 'Name', type: 'text', required: true },
       { key: 'email_id', label: 'Email ID', type: 'text', required: true },
-      { key: 'diet', label: 'Dietary requirements', type: 'text', required: false },
+      { key: 'meal', label: 'Meal preference', type: 'select', required: true, options: ['Vegetarian', 'Vegan'] },
     ];
-    const questionRequest = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
+    assert.equal((await api('put', `/api/events/${otherEvent.id}/registration/questions`, organizerToken)
+      .send({ fields: proposedFields })).status, 404);
+    assert.equal((await api('put', `/api/events/${event.id}/registration/questions`, organizerToken)
+      .send({ fields: proposedFields, registration: { open: false } })).status, 400);
+    const savedQuestions = await api('put', `/api/events/${event.id}/registration/questions`, organizerToken).send({
+      fields: proposedFields,
+    });
+    assert.equal(savedQuestions.status, 200, JSON.stringify(savedQuestions.body));
+    const eventWithQuestions = await api('get', `/api/events/${event.id}`, tokenAdmin);
+    assert.deepEqual(eventWithQuestions.body.event.registration.fields.map((field) => field.key), ['name', 'email_id', 'meal']);
+    assert.deepEqual(eventWithQuestions.body.event.registration.fields[2].options, ['Vegetarian', 'Vegan']);
+
+    const editedQuestions = await api('put', `/api/events/${event.id}/registration/questions`, organizerToken).send({
+      fields: [
+        ...proposedFields.slice(0, 2),
+        { key: 'meal', label: 'Food choice', type: 'select', required: true, options: ['Vegetarian', 'Vegan', 'No preference'] },
+      ],
+    });
+    assert.equal(editedQuestions.status, 200, JSON.stringify(editedQuestions.body));
+    assert.equal(editedQuestions.body.event.registration.fields[2].label, 'Food choice');
+    assert.deepEqual(editedQuestions.body.event.registration.fields[2].options, ['Vegetarian', 'Vegan', 'No preference']);
+    const editRequests = await api('get', `/api/events/${event.id}/edit-requests`, organizerToken);
+    assert.ok(editRequests.body.items.every((item) => item.type === 'event_details'));
+    const unauthorizedQuestionRequest = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
       type: 'registration_questions',
       fields: proposedFields,
     });
-    assert.equal(questionRequest.status, 201, JSON.stringify(questionRequest.body));
-    assert.equal(questionRequest.body.item.type, 'registration_questions');
-    assert.equal(questionRequest.body.item.status, 'pending');
-    assert.ok(!(await api('get', `/api/events/${event.id}`, tokenAdmin)).body.event.registration.fields.some((field) => field.key === 'diet'));
-
-    const questionApproval = await api('post', `/api/events/${event.id}/edit-requests/${questionRequest.body.item.id}/review`, tokenAdmin)
-      .send({ decision: 'approve' });
-    assert.equal(questionApproval.status, 200, JSON.stringify(questionApproval.body));
-    assert.equal(questionApproval.body.item.status, 'approved');
-    const eventWithQuestions = await api('get', `/api/events/${event.id}`, tokenAdmin);
-    assert.deepEqual(eventWithQuestions.body.event.registration.fields.map((field) => field.key), ['name', 'email_id', 'diet']);
+    assert.equal(unauthorizedQuestionRequest.status, 400);
 
     const invalidScope = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
       registration: { capacity: 100 },

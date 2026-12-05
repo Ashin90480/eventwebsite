@@ -288,26 +288,20 @@ router.get('/:eventId/edit-requests', loadEvent, async (req, res) => {
 
 router.post('/:eventId/edit-requests', loadEvent, async (req, res) => {
   requireRole(req, 'event_organizer', 'Only assigned event organizers can request event changes.');
-  const isQuestionRequest = req.body?.type === 'registration_questions';
-  const type = isQuestionRequest ? 'registration_questions' : 'event_details';
-  const changes = isQuestionRequest
-    ? { fields: registrationQuestionsRequestSchema.parse(req.body).fields }
-    : eventDetailsPatchSchema.parse(req.body);
-  if (!Object.keys(changes).length) throw new AppError(400, 'VALIDATION', 'Add at least one change to request.');
+  const changes = eventDetailsPatchSchema.parse(req.body);
+  if (!Object.keys(changes).length) throw new AppError(400, 'VALIDATION', 'Add at least one event detail to change.');
   checkDates({
-    startAt: req.event.startAt,
-    endAt: req.event.endAt,
+    startAt: changes.startAt ?? req.event.startAt,
+    endAt: changes.endAt ?? req.event.endAt,
     registrationDeadline: req.event.registrationDeadline,
-    registration: isQuestionRequest ? { fields: changes.fields } : undefined,
   });
   const item = await EventEditRequest.create({
     eventId: req.event._id,
     organizerId: req.user._id,
-    type,
+    type: 'event_details',
     changes,
   });
-  const subject = isQuestionRequest ? 'registration question changes' : 'event detail changes';
-  await audit(req, req.event, 'event.edit_request', `Organizer requested ${subject} for ${req.event.name}`);
+  await audit(req, req.event, 'event.edit_request', `Change request submitted for ${req.event.name}`);
   res.status(201).json({ item: editRequestView(await item.populate('organizerId', 'name email')) });
 });
 
@@ -356,6 +350,24 @@ router.post('/:eventId/edit-requests/:requestId/review', loadEvent, async (req, 
   await item.populate('organizerId', 'name email');
   await item.populate('reviewedBy', 'name');
   res.json({ item: editRequestView(item) });
+});
+
+router.put('/:eventId/registration/questions', loadEvent, async (req, res) => {
+  if (!['admin', 'coordinator', 'event_organizer'].includes(req.user.role)) {
+    throw new AppError(403, 'FORBIDDEN', 'You cannot edit registration questions for this event.');
+  }
+  const { fields } = z.object({ fields: z.array(fieldSchema).max(10) }).strict().parse(req.body);
+  checkDates({
+    startAt: req.event.startAt,
+    endAt: req.event.endAt,
+    registrationDeadline: req.event.registrationDeadline,
+    registration: { fields },
+  });
+  req.event.registration.fields = fields;
+  await req.event.save();
+  await audit(req, req.event, 'registration.questions.update', req.event.name);
+  const fresh = await Event.findById(req.event._id);
+  res.json({ event: serializeEvent(fresh, (await countsFor([req.event._id])).get(String(req.event._id))) });
 });
 
 router.put('/:eventId', loadEvent, async (req, res) => {
