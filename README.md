@@ -167,6 +167,8 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 
 `Coordinator` · `Event` (+ `attendanceOpen`, `posterUrl`, `slug`, `registrationDeadline`, `seatsTaken`, `registration` settings: open / capacity / waitlist / requireApproval / custom fields) · `Student` (+ `coordinatorId`; unique per coordinator + email, so one person is never duplicated across that coordinator's events) · `EventRegistration` (+ `qrTokenCipher`, `status` registered/pending/waitlisted/rejected/cancelled, `source`, `answers`, `ticketCode`, `emailStatus`) · `Attendance` · `AuditLog` (+ `meta`).
 
+Each event's public registration form displays only its configured questions. Configure a required short-answer question mapped to both Name and Email; events without those mappings show their configured questions but cannot accept registrations until the form is completed.
+
 Integrity is enforced by unique indexes, not UI checks: `{eventId, studentId}`, `{eventId, registrationId}`, `{qrTokenHash}` on registrations, and `{eventRegistrationId}` on attendance.
 
 ## How QR security works

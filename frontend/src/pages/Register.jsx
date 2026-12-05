@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { CalendarDays, CalendarPlus, CheckCircle2, Clock, Hourglass, ListOrdered, Lock, MapPin, Ticket, Users } from 'lucide-react';
 import { api, apiBase, errCode, errDetails, errMsg } from '../api.js';
 import { Badge, Button, Card, Field, Input, Logo, PageLoader, Select, Textarea } from '../components/ui.jsx';
-import { DEPARTMENTS, YEARS, fmtDateTime, fmtRange } from '../format.js';
+import { fmtDateTime, fmtRange } from '../format.js';
 
 const OUTCOME = {
   registered: { icon: CheckCircle2, tone: 'bg-emerald-100 text-emerald-600', title: "You're registered!" },
@@ -111,7 +111,7 @@ export default function Register() {
   const [event, setEvent] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [f, setF] = useState({ name: '', email: '', phone: '', department: '', academicYear: '', rollNo: '', website: '' });
+  const [f, setF] = useState({ website: '' });
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -158,13 +158,6 @@ export default function Register() {
 
   function validate() {
     const er = {};
-    if (!hasIdentityQuestions) {
-      if (f.name.trim().length < 2) er.name = 'Please enter your full name';
-      if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) er.email = 'Enter a valid email address';
-      if (f.phone && !/^\+?[0-9 ()-]{7,20}$/.test(f.phone.trim())) er.phone = 'That phone number looks invalid';
-      if (!f.department.trim()) er.department = 'Department is required';
-      if (!f.academicYear) er.academicYear = 'Choose your year';
-    }
     for (const q of configuredFields) {
       const v = answers[q.key];
       if (q.required && (q.type === 'checkbox' ? v !== 'true' : !String(v || '').trim())) er[`a_${q.key}`] = q.type === 'checkbox' ? 'Please tick this box' : 'This is required';
@@ -179,16 +172,13 @@ export default function Register() {
   async function submit(e) {
     e.preventDefault();
     setFormError('');
+    if (!hasIdentityQuestions) {
+      setFormError('The organiser has not finished setting up this registration form. Please contact them.');
+      return;
+    }
     if (!validate()) return;
     setBusy(true);
-    const profile = {
-      name: f.name.trim(),
-      email: f.email.trim(),
-      phone: f.phone.trim(),
-      department: f.department.trim(),
-      academicYear: f.academicYear,
-      rollNo: f.rollNo.trim(),
-    };
+    const profile = {};
     const customAnswers = {};
     for (const q of configuredFields) {
       const value = answers[q.key];
@@ -196,7 +186,7 @@ export default function Register() {
       else if (value !== undefined) customAnswers[q.key] = value;
     }
     const emailQuestion = configuredFields.find((q) => q.mapsTo === 'email');
-    const submittedEmail = hasIdentityQuestions ? String(answers[emailQuestion.key] || '').trim() : f.email.trim();
+    const submittedEmail = String(answers[emailQuestion.key] || '').trim();
     try {
       const { data } = await api.post(`/public/events/${slug}/register`, {
         ...profile, answers: customAnswers, website: f.website,
@@ -315,29 +305,21 @@ export default function Register() {
             <Card className="rise p-5 sm:p-6">
               <h2 className="text-lg font-semibold text-ink">{reg.waitlisting ? 'Join the waiting list' : 'Register'}</h2>
               <p className="mb-5 mt-1 text-sm text-slate-500">
-                {reg.waitlisting ? 'The event is full. We will confirm you automatically if a seat opens up.' : reg.requireApproval ? 'The organiser will review your request. You will get your QR ticket once approved.' : 'Fill in your details and your QR ticket is e-mailed to you instantly.'}
+                {!hasIdentityQuestions
+                  ? 'The organiser is still setting up this registration form.'
+                  : reg.waitlisting
+                    ? 'The event is full. We will confirm you automatically if a seat opens up.'
+                    : reg.requireApproval
+                      ? 'The organiser will review your request. You will get your QR ticket once approved.'
+                      : 'Fill in your details and your QR ticket is e-mailed to you instantly.'}
               </p>
               <form onSubmit={submit} className="space-y-4" noValidate>
-                {hasIdentityQuestions ? (
-                  reg.fields.map(renderQuestion)
-                ) : (
-                  <>
-                    <Field label="Full name" required error={errors.name}><Input value={f.name} onChange={set('name')} autoComplete="name" invalid={!!errors.name} /></Field>
-                    <Field label="Email" required error={errors.email} hint="Your ticket is sent here."><Input type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="email" invalid={!!errors.email} /></Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <Field label="Phone" error={errors.phone}><Input type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" invalid={!!errors.phone} /></Field>
-                      <Field label="Roll / registration no."><Input value={f.rollNo} onChange={set('rollNo')} /></Field>
-                      <Field label="Department" required error={errors.department}>
-                        <Input value={f.department} onChange={set('department')} list="dept-list" invalid={!!errors.department} />
-                        <datalist id="dept-list">{DEPARTMENTS.map((d) => <option key={d} value={d} />)}</datalist>
-                      </Field>
-                      <Field label="Year" required error={errors.academicYear}>
-                        <Select value={f.academicYear} onChange={set('academicYear')} invalid={!!errors.academicYear}><option value="">Select…</option>{YEARS.map((y) => <option key={y}>{y}</option>)}</Select>
-                      </Field>
-                    </div>
-                    {reg.fields.map(renderQuestion)}
-                  </>
+                {!hasIdentityQuestions && (
+                  <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    Registration will be available after the organiser adds required Name and Email questions.
+                  </p>
                 )}
+                {configuredFields.map(renderQuestion)}
 
                 {/* honeypot: hidden from people, irresistible to bots */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -345,7 +327,9 @@ export default function Register() {
                 </div>
 
                 {formError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
-                <Button type="submit" size="lg" className="w-full" loading={busy}>{reg.waitlisting ? 'Join waiting list' : reg.requireApproval ? 'Request a seat' : 'Register & get my ticket'}</Button>
+                {hasIdentityQuestions && (
+                  <Button type="submit" size="lg" className="w-full" loading={busy}>{reg.waitlisting ? 'Join waiting list' : reg.requireApproval ? 'Request a seat' : 'Register & get my ticket'}</Button>
+                )}
               </form>
             </Card>
           )}
