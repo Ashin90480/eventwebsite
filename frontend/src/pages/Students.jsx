@@ -8,6 +8,7 @@ import QrImage from '../components/QrImage.jsx';
 import RegistrationQuestionsModal from '../components/RegistrationQuestionsModal.jsx';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorNote, Field, IconButton, Input, Modal, PageHeader, Pagination, Select, Skeleton } from '../components/ui.jsx';
 import { useToast } from '../components/toast.jsx';
+import { useAuth } from '../auth.jsx';
 import { useEvent } from '../eventContext.jsx';
 import { REG_STATUS, YEARS, fmtDateTime, waLink } from '../format.js';
 
@@ -242,6 +243,7 @@ function ParticipantModal({ rid, event, onClose, onChanged, changeStatus }) {
 /* ---------- page ---------- */
 function StudentsInner() {
   const { event, refresh, setEvent } = useEvent();
+  const { user } = useAuth();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -366,6 +368,8 @@ function StudentsInner() {
   );
 
   const c = event.counts || {};
+  const requiresQuestionApproval = user?.role === 'event_organizer'
+    && String(event.leadOrganizerId || '') !== String(user.id || '');
   const tabCount = { '': (c.registered || 0) + (c.pending || 0) + (c.waitlisted || 0) + (c.rejected || 0) + (c.cancelled || 0), registered: c.registered, pending: c.pending, waitlisted: c.waitlisted, rejected: c.rejected, cancelled: c.cancelled };
   const allOnPage = useMemo(() => data?.items?.length > 0 && data.items.every((r) => selected.has(r.id)), [data, selected]);
   const toggleAll = () => setSelected(allOnPage ? new Set() : new Set(data.items.map((r) => r.id)));
@@ -380,7 +384,7 @@ function StudentsInner() {
         actions={
           <>
             <Button variant="secondary" icon={Upload} onClick={() => setImporting(true)}>Import</Button>
-            <Button variant="secondary" icon={ClipboardList} onClick={() => setEditingQuestions(true)}>Edit questions</Button>
+            <Button variant="secondary" icon={ClipboardList} onClick={() => setEditingQuestions(true)}>{requiresQuestionApproval ? 'Request question changes' : 'Edit questions'}</Button>
             <Button variant="secondary" icon={Download} loading={exporting} onClick={exportCsv}>Export CSV</Button>
             <Button icon={UserPlus} onClick={() => setAdding(true)}>Add participant</Button>
           </>
@@ -516,11 +520,12 @@ function StudentsInner() {
       {editingQuestions && (
         <RegistrationQuestionsModal
           event={event}
+          requiresApproval={requiresQuestionApproval}
           onClose={() => setEditingQuestions(false)}
           onSaved={(updatedEvent) => {
-            setEvent(updatedEvent);
+            if (updatedEvent) setEvent(updatedEvent);
             setEditingQuestions(false);
-            toast.success('Registration questions saved');
+            toast.success(requiresQuestionApproval ? 'Question changes submitted for approval' : 'Registration questions saved');
           }}
         />
       )}

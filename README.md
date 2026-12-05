@@ -137,8 +137,12 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 | `POST /api/admin/coordinators` | Admin-only create coordinator with sign-in details and event limit |
 | `PATCH /api/admin/coordinators/:id` | Admin-only update coordinator name/email, optionally reset password, and set total event limit |
 | `POST /api/admin/coordinators/:id/event-slot` | Admin-only grant of one additional event creation |
-| `GET/PUT/DELETE /api/events/:eventId` | Detail / edit / delete (cascades registrations + attendance) |
-| `PUT /api/events/:eventId/registration/questions` | Save participant questions; assigned event organizers can edit these directly |
+| `GET/PUT/DELETE /api/events/:eventId` | Detail / edit / delete; lead organizers and event owners can edit, co-organizers submit edit requests |
+| `GET/POST /api/events/:eventId/organizers` | List or assign event-scoped organizers (admin/lead; only admins can assign the lead) |
+| `PATCH/DELETE /api/events/:eventId/organizers/:organizerId` | Admin assigns lead/co role; admin or lead revokes an account |
+| `GET/POST /api/events/:eventId/edit-requests` | View or submit co-organizer event/question changes for approval |
+| `POST /api/events/:eventId/edit-requests/:requestId/review` | Admin or lead organizer approves/rejects a request |
+| `PUT /api/events/:eventId/registration/questions` | Save participant questions directly; co-organizers submit question changes for approval |
 | `GET /api/events/:eventId/audit` | Last 100 audit entries |
 | `GET/POST /api/events/:eventId/registrations` | Roster (search, department, academicYear, status, sort, page) / add participant |
 | `GET /api/events/:eventId/registrations/meta` | Distinct departments and years |
@@ -170,7 +174,7 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 
 Each event's public registration form displays only its configured questions. Required short-answer questions labelled Name and Email (or Email ID) are automatically stored as participant identity fields for duplicate checks and ticket delivery. Events without both questions show their configured questions but cannot accept registrations until the form is completed.
 
-Admins can assign email/password event-organizer accounts to individual events. Assigned organizers have full management access to that event only: they can edit event details and settings, manage participants and questions, use QR/attendance/reports, manage other organizers, and delete the event. They cannot access other events, create events, or manage global coordinator accounts.
+Admins can assign email/password event-organizer accounts to an event and designate one as its lead. The lead can directly edit event details, registration settings, and participant questions; review co-organizer change requests; and manage co-organizer accounts. Co-organizers can manage participants, attendance, QR codes, and reports, while event-detail/settings and question changes require lead/admin approval. Organizers cannot access other events, create events, or manage global coordinator accounts. Event-owning coordinators retain direct edit and delete access to their own events.
 
 Integrity is enforced by unique indexes, not UI checks: `{eventId, studentId}`, `{eventId, registrationId}`, `{qrTokenHash}` on registrations, and `{eventRegistrationId}` on attendance.
 

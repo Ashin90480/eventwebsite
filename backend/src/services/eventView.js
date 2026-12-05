@@ -29,6 +29,7 @@ export function serializeEvent(ev, counts) {
   return {
     id: ev._id,
     coordinatorId: ev.coordinatorId,
+    leadOrganizerId: ev.leadOrganizerId ? String(ev.leadOrganizerId) : null,
     name: ev.name,
     description: ev.description,
     venue: ev.venue,

@@ -56,6 +56,7 @@ export default function EventDetail() {
   const [audit, setAudit] = useState([]);
   const [linkQr, setLinkQr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [requestRefreshKey, setRequestRefreshKey] = useState(0);
 
   useEffect(() => {
     select(eventId);
@@ -63,7 +64,10 @@ export default function EventDetail() {
 
   const ready = event && event.id === eventId;
   const isOrganizer = user?.role === 'event_organizer';
-  const canManageEvent = ['admin', 'coordinator', 'event_organizer'].includes(user?.role);
+  const isLeadOrganizer = isOrganizer && String(event?.leadOrganizerId || '') === String(user?.id || '');
+  const isCoOrganizer = isOrganizer && !isLeadOrganizer;
+  const canManageEvent = ['admin', 'coordinator'].includes(user?.role) || isLeadOrganizer;
+  const canDeleteEvent = ['admin', 'coordinator'].includes(user?.role) || isLeadOrganizer;
   const canCreateEvent = user?.role !== 'event_organizer';
   const registrationUrl = publicRegistrationUrl(event);
 
@@ -100,10 +104,19 @@ export default function EventDetail() {
 
   async function save(payload) {
     try {
-      await api.put(`/events/${event.id}`, payload);
-      await refresh();
-      reloadEvents();
-      toast.success('Event updated');
+      if (isCoOrganizer) {
+        await api.post(`/events/${event.id}/edit-requests`, {
+          type: 'event_details',
+          changes: payload,
+        });
+        setRequestRefreshKey((key) => key + 1);
+        toast.success('Change request sent for approval');
+      } else {
+        await api.put(`/events/${event.id}`, payload);
+        await refresh();
+        reloadEvents();
+        toast.success('Event updated');
+      }
       setEditing(false);
     } catch (err) {
       throw new Error(errMsg(err));
@@ -151,14 +164,16 @@ export default function EventDetail() {
                 <Button variant="secondary" icon={Plus}>New event</Button>
               </Link>
             )}
-            {canManageEvent && (
+            {(canManageEvent || isCoOrganizer) && (
               <>
                 <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>
-                  Edit
+                  {isCoOrganizer ? 'Request changes' : 'Edit'}
                 </Button>
-                <Button variant="dangerSoft" icon={Trash2} onClick={() => setDeleting(true)}>
-                  Delete
-                </Button>
+                {canDeleteEvent && (
+                  <Button variant="dangerSoft" icon={Trash2} onClick={() => setDeleting(true)}>
+                    Delete
+                  </Button>
+                )}
               </>
             )}
           </>
@@ -285,11 +300,11 @@ export default function EventDetail() {
       </div>
 
       {(user?.role === 'admin' || isOrganizer) && (
-        <EventAccessPanel event={event} onEventUpdated={async () => { await refresh(); reloadEvents(); }} />
+        <EventAccessPanel event={event} refreshKey={requestRefreshKey} onEventUpdated={async () => { await refresh(); reloadEvents(); }} />
       )}
 
-      <Modal open={editing} onClose={() => setEditing(false)} title="Edit event" size="lg">
-        <EventForm event={event} onSubmit={save} onCancel={() => setEditing(false)} />
+      <Modal open={editing} onClose={() => setEditing(false)} title={isCoOrganizer ? 'Request event changes' : 'Edit event'} size="lg">
+        <EventForm event={event} onSubmit={save} onCancel={() => setEditing(false)} requestMode={isCoOrganizer} submitLabel={isCoOrganizer ? 'Submit for approval' : 'Save event'} />
       </Modal>
       <ConfirmDialog
         open={deleting}

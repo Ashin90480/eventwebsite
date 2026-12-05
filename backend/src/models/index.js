@@ -48,6 +48,7 @@ const registrationSettings = new Schema(
 const eventSchema = new Schema(
   {
     coordinatorId: { ...ref('Coordinator'), required: true, index: true },
+    leadOrganizerId: { ...ref('Coordinator'), default: null },
     name: { type: String, required: true, trim: true, maxlength: 150 },
     description: { type: String, default: '', maxlength: 5000 },
     venue: { type: String, default: '', maxlength: 200 },

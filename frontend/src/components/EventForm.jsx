@@ -11,7 +11,7 @@ function defaultTimes() {
   return [s, e];
 }
 
-export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Save event', detailsOnly = false }) {
+export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Save event', detailsOnly = false, requestMode = false }) {
   const [ds, de] = defaultTimes();
   const reg = event?.registration || {};
   const [f, setF] = useState({
@@ -49,7 +49,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
     for (const u of detailsOnly ? ['posterUrl'] : ['posterUrl', 'whatsappGroupUrl']) {
       if (f[u] && !/^https?:\/\//i.test(f[u].trim())) e[u] = 'Must start with http:// or https://';
     }
-    if (!detailsOnly) Object.assign(e, validateRegistrationQuestions(fields));
+    if (!detailsOnly && !requestMode) Object.assign(e, validateRegistrationQuestions(fields));
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -77,7 +77,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
           waitlist: f.waitlist,
           requireApproval: f.requireApproval,
           confirmationMessage: f.confirmationMessage.trim(),
-          fields: buildRegistrationQuestions(fields),
+          ...(!requestMode ? { fields: buildRegistrationQuestions(fields) } : {}),
         },
       });
     }
@@ -93,6 +93,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
+      {requestMode && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Your event detail and registration setting changes will be sent to the lead organizer or an admin for approval. Participant questions are submitted separately.</p>}
       <section className="space-y-4">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Event details</h3>
         <Field label="Event name" required error={errors.name}>
@@ -133,7 +134,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
         )}
       </section>
 
-      {!detailsOnly && (
+      {!detailsOnly && !requestMode && (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Online registration</h3>
           <Toggle checked={f.open} onChange={flip('open')} label="Accept registrations" description="Students sign up themselves from the public link and receive their QR ticket by e-mail." />
@@ -152,6 +153,25 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
           </Field>
 
           <RegistrationQuestionsEditor fields={fields} setFields={setFields} errors={errors} />
+        </section>
+      )}
+      {!detailsOnly && requestMode && (
+        <section className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Registration settings</h3>
+          <Toggle checked={f.open} onChange={flip('open')} label="Accept registrations" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Registration deadline" error={errors.deadline} hint="Empty = open until the event ends.">
+              <Input type="datetime-local" value={f.deadline} onChange={set('deadline')} invalid={!!errors.deadline} />
+            </Field>
+            <Field label="Seat limit" error={errors.capacity} hint="Empty = unlimited.">
+              <Input type="number" min="1" inputMode="numeric" value={f.capacity} onChange={set('capacity')} placeholder="Unlimited" invalid={!!errors.capacity} />
+            </Field>
+          </div>
+          <Toggle checked={f.waitlist} onChange={flip('waitlist')} label="Waiting list when full" />
+          <Toggle checked={f.requireApproval} onChange={flip('requireApproval')} label="Approve each registration" />
+          <Field label="Message on the ticket e-mail">
+            <Input value={f.confirmationMessage} onChange={set('confirmationMessage')} maxLength={500} />
+          </Field>
         </section>
       )}
 
