@@ -11,7 +11,7 @@ function defaultTimes() {
   return [s, e];
 }
 
-export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Save event' }) {
+export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Save event', detailsOnly = false }) {
   const [ds, de] = defaultTimes();
   const reg = event?.registration || {};
   const [f, setF] = useState({
@@ -44,12 +44,12 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
     if (!f.startAt) e.startAt = 'Choose a start time';
     if (!f.endAt) e.endAt = 'Choose an end time';
     if (f.startAt && f.endAt && new Date(f.endAt) <= new Date(f.startAt)) e.endAt = 'End must be after the start';
-    if (f.deadline && f.endAt && new Date(f.deadline) > new Date(f.endAt)) e.deadline = 'Deadline must be before the event ends';
-    if (f.capacity !== '' && !(Number(f.capacity) >= 1)) e.capacity = 'Enter a number, or leave empty for no limit';
-    for (const u of ['posterUrl', 'whatsappGroupUrl']) {
+    if (!detailsOnly && f.deadline && f.endAt && new Date(f.deadline) > new Date(f.endAt)) e.deadline = 'Deadline must be before the event ends';
+    if (!detailsOnly && f.capacity !== '' && !(Number(f.capacity) >= 1)) e.capacity = 'Enter a number, or leave empty for no limit';
+    for (const u of detailsOnly ? ['posterUrl'] : ['posterUrl', 'whatsappGroupUrl']) {
       if (f[u] && !/^https?:\/\//i.test(f[u].trim())) e[u] = 'Must start with http:// or https://';
     }
-    Object.assign(e, validateRegistrationQuestions(fields));
+    if (!detailsOnly) Object.assign(e, validateRegistrationQuestions(fields));
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -64,19 +64,23 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
       venue: f.venue.trim(),
       startAt: fromInput(f.startAt),
       endAt: fromInput(f.endAt),
-      registrationDeadline: fromInput(f.deadline),
-      status: f.status,
       posterUrl: f.posterUrl.trim(),
-      whatsappGroupUrl: f.whatsappGroupUrl.trim(),
-      registration: {
-        open: f.open,
-        capacity: f.capacity === '' ? null : Number(f.capacity),
-        waitlist: f.waitlist,
-        requireApproval: f.requireApproval,
-        confirmationMessage: f.confirmationMessage.trim(),
-        fields: buildRegistrationQuestions(fields),
-      },
     };
+    if (!detailsOnly) {
+      Object.assign(payload, {
+        registrationDeadline: fromInput(f.deadline),
+        status: f.status,
+        whatsappGroupUrl: f.whatsappGroupUrl.trim(),
+        registration: {
+          open: f.open,
+          capacity: f.capacity === '' ? null : Number(f.capacity),
+          waitlist: f.waitlist,
+          requireApproval: f.requireApproval,
+          confirmationMessage: f.confirmationMessage.trim(),
+          fields: buildRegistrationQuestions(fields),
+        },
+      });
+    }
     setBusy(true);
     try {
       await onSubmit(payload);
@@ -112,38 +116,44 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
           <Field label="Poster image URL" error={errors.posterUrl} hint="Optional. A link to an image.">
             <Input value={f.posterUrl} onChange={set('posterUrl')} placeholder="https://…" invalid={!!errors.posterUrl} />
           </Field>
-          <Field label="WhatsApp group link" error={errors.whatsappGroupUrl} hint="Shown to confirmed participants only.">
-            <Input value={f.whatsappGroupUrl} onChange={set('whatsappGroupUrl')} placeholder="https://chat.whatsapp.com/…" invalid={!!errors.whatsappGroupUrl} />
-          </Field>
+          {!detailsOnly && (
+            <Field label="WhatsApp group link" error={errors.whatsappGroupUrl} hint="Shown to confirmed participants only.">
+              <Input value={f.whatsappGroupUrl} onChange={set('whatsappGroupUrl')} placeholder="https://chat.whatsapp.com/…" invalid={!!errors.whatsappGroupUrl} />
+            </Field>
+          )}
         </div>
-        <Field label="Visibility" hint="“Draft” hides the registration page. “Cancelled” closes it and tells visitors.">
-          <Select value={f.status} onChange={set('status')}>
-            <option value="auto">Published (status follows the dates)</option>
-            <option value="draft">Draft (not public)</option>
-            <option value="cancelled">Cancelled</option>
-          </Select>
-        </Field>
+        {!detailsOnly && (
+          <Field label="Visibility" hint="“Draft” hides the registration page. “Cancelled” closes it and tells visitors.">
+            <Select value={f.status} onChange={set('status')}>
+              <option value="auto">Published (status follows the dates)</option>
+              <option value="draft">Draft (not public)</option>
+              <option value="cancelled">Cancelled</option>
+            </Select>
+          </Field>
+        )}
       </section>
 
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Online registration</h3>
-        <Toggle checked={f.open} onChange={flip('open')} label="Accept registrations" description="Students sign up themselves from the public link and receive their QR ticket by e-mail." />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Registration deadline" error={errors.deadline} hint="Empty = open until the event ends.">
-            <Input type="datetime-local" value={f.deadline} onChange={set('deadline')} invalid={!!errors.deadline} />
+      {!detailsOnly && (
+        <section className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Online registration</h3>
+          <Toggle checked={f.open} onChange={flip('open')} label="Accept registrations" description="Students sign up themselves from the public link and receive their QR ticket by e-mail." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Registration deadline" error={errors.deadline} hint="Empty = open until the event ends.">
+              <Input type="datetime-local" value={f.deadline} onChange={set('deadline')} invalid={!!errors.deadline} />
+            </Field>
+            <Field label="Seat limit" error={errors.capacity} hint="Empty = unlimited.">
+              <Input type="number" min="1" inputMode="numeric" value={f.capacity} onChange={set('capacity')} placeholder="Unlimited" invalid={!!errors.capacity} />
+            </Field>
+          </div>
+          <Toggle checked={f.waitlist} onChange={flip('waitlist')} label="Waiting list when full" description="Extra sign-ups join a queue and are confirmed automatically when a seat frees up." />
+          <Toggle checked={f.requireApproval} onChange={flip('requireApproval')} label="Approve each registration" description="New sign-ups wait for you to approve them. The QR ticket is sent once approved." />
+          <Field label="Message on the ticket e-mail" hint="e.g. “Bring your college ID card.”">
+            <Input value={f.confirmationMessage} onChange={set('confirmationMessage')} maxLength={500} />
           </Field>
-          <Field label="Seat limit" error={errors.capacity} hint="Empty = unlimited.">
-            <Input type="number" min="1" inputMode="numeric" value={f.capacity} onChange={set('capacity')} placeholder="Unlimited" invalid={!!errors.capacity} />
-          </Field>
-        </div>
-        <Toggle checked={f.waitlist} onChange={flip('waitlist')} label="Waiting list when full" description="Extra sign-ups join a queue and are confirmed automatically when a seat frees up." />
-        <Toggle checked={f.requireApproval} onChange={flip('requireApproval')} label="Approve each registration" description="New sign-ups wait for you to approve them. The QR ticket is sent once approved." />
-        <Field label="Message on the ticket e-mail" hint="e.g. “Bring your college ID card.”">
-          <Input value={f.confirmationMessage} onChange={set('confirmationMessage')} maxLength={500} />
-        </Field>
 
-        <RegistrationQuestionsEditor fields={fields} setFields={setFields} errors={errors} />
-      </section>
+          <RegistrationQuestionsEditor fields={fields} setFields={setFields} errors={errors} />
+        </section>
+      )}
 
       {formError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
       <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-slate-100 bg-white py-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>

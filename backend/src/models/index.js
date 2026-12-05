@@ -12,7 +12,8 @@ const coordinatorSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 100 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
-    role: { type: String, enum: ['coordinator', 'admin'], default: 'coordinator' },
+    role: { type: String, enum: ['coordinator', 'admin', 'event_organizer'], default: 'coordinator' },
+    assignedEventId: { ...ref('Event'), default: null },
     eventCreationCount: { type: Number, default: 0, min: 0 },
     eventCreationLimit: { type: Number, default: 1, min: 1 },
     active: { type: Boolean, default: true },
@@ -63,6 +64,20 @@ const eventSchema = new Schema(
   },
   { timestamps: true },
 );
+
+const eventEditRequestSchema = new Schema(
+  {
+    eventId: { ...ref('Event'), required: true, index: true },
+    organizerId: { ...ref('Coordinator'), required: true },
+    changes: { type: Schema.Types.Mixed, required: true },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    reviewedBy: { ...ref('Coordinator'), default: null },
+    reviewedAt: { type: Date, default: null },
+    reviewNote: { type: String, default: '', maxlength: 500 },
+  },
+  { timestamps: true },
+);
+eventEditRequestSchema.index({ eventId: 1, status: 1, createdAt: -1 });
 
 const studentSchema = new Schema(
   {
@@ -127,6 +142,7 @@ const auditSchema = new Schema({
 
 export const Coordinator = mongoose.model('Coordinator', coordinatorSchema);
 export const Event = mongoose.model('Event', eventSchema);
+export const EventEditRequest = mongoose.model('EventEditRequest', eventEditRequestSchema);
 export const Student = mongoose.model('Student', studentSchema);
 export const EventRegistration = mongoose.model('EventRegistration', registrationSchema);
 export const Attendance = mongoose.model('Attendance', attendanceSchema);

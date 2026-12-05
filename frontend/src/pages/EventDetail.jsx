@@ -4,8 +4,10 @@ import { ArrowLeft, CalendarDays, Download, ExternalLink, History, Link2, MapPin
 import QRCode from 'qrcode';
 import { api, errMsg } from '../api.js';
 import EventForm from '../components/EventForm.jsx';
+import EventAccessPanel from '../components/EventAccessPanel.jsx';
 import { Badge, Button, Card, ConfirmDialog, CopyButton, ErrorNote, Modal, PageHeader, PageLoader, ProgressBar, Stat, Toggle } from '../components/ui.jsx';
 import { useToast } from '../components/toast.jsx';
+import { useAuth } from '../auth.jsx';
 import { useEvent } from '../eventContext.jsx';
 import { EVENT_STATUS, downloadDataUrl, fmtDateTime, fmtRange, publicRegistrationUrl, timeAgo } from '../format.js';
 
@@ -21,6 +23,9 @@ const CLOSED = {
 const ACTION_LABEL = {
   'event.create': 'Event created',
   'event.update': 'Event edited',
+  'event.edit_request': 'Organizer requested event changes',
+  'event.edit_request.approved': 'Organizer changes approved',
+  'event.edit_request.rejected': 'Organizer changes rejected',
   'registration.add': 'Participant added',
   'registration.public': 'Online registration',
   'registration.import': 'Import',
@@ -43,6 +48,7 @@ export default function EventDetail() {
   const { eventId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
   const { event, select, refresh, reloadEvents, failed } = useEvent();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -55,6 +61,8 @@ export default function EventDetail() {
   }, [eventId, select]);
 
   const ready = event && event.id === eventId;
+  const isOrganizer = user?.role === 'event_organizer';
+  const canManageEvent = !isOrganizer;
   const registrationUrl = publicRegistrationUrl(event);
 
   useEffect(() => {
@@ -136,15 +144,19 @@ export default function EventDetail() {
         title={event.name}
         actions={
           <>
-            <Link to="/events?new=1">
-              <Button variant="secondary" icon={Plus}>New event</Button>
-            </Link>
-            <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-            <Button variant="dangerSoft" icon={Trash2} onClick={() => setDeleting(true)}>
-              Delete
-            </Button>
+            {canManageEvent && (
+              <>
+                <Link to="/events?new=1">
+                  <Button variant="secondary" icon={Plus}>New event</Button>
+                </Link>
+                <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+                <Button variant="dangerSoft" icon={Trash2} onClick={() => setDeleting(true)}>
+                  Delete
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -198,7 +210,7 @@ export default function EventDetail() {
                       </a>
                     </div>
                   </div>
-                  <Toggle checked={r.open} disabled={busy} onChange={(v) => patch({ registration: { open: v } }, v ? 'Registration opened' : 'Registration closed')} label="Accept registrations" description={!st.open && st.closedReason ? CLOSED[st.closedReason] : 'Visitors can register right now.'} />
+                  {canManageEvent && <Toggle checked={r.open} disabled={busy} onChange={(v) => patch({ registration: { open: v } }, v ? 'Registration opened' : 'Registration closed')} label="Accept registrations" description={!st.open && st.closedReason ? CLOSED[st.closedReason] : 'Visitors can register right now.'} />}
                   <dl className="grid grid-cols-2 gap-3 text-sm">
                     <div><dt className="text-xs text-slate-500">Deadline</dt><dd className="font-medium text-ink">{event.registrationDeadline ? fmtDateTime(event.registrationDeadline) : 'None'}</dd></div>
                     <div><dt className="text-xs text-slate-500">Seats left</dt><dd className="font-medium text-ink">{st.seatsLeft ?? 'Unlimited'}</dd></div>
@@ -267,6 +279,10 @@ export default function EventDetail() {
           )}
         </Card>
       </div>
+
+      {(user?.role === 'admin' || isOrganizer) && (
+        <EventAccessPanel event={event} onEventUpdated={async () => { await refresh(); reloadEvents(); }} />
+      )}
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit event" size="lg">
         <EventForm event={event} onSubmit={save} onCancel={() => setEditing(false)} />

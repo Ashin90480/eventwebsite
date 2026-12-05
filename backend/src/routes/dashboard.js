@@ -6,7 +6,11 @@ import { countsFor, serializeEvent } from '../services/eventView.js';
 const router = Router();
 
 router.get('/', async (req, res) => {
-  const scope = req.user.role === 'admin' ? {} : { coordinatorId: req.user._id };
+  const scope = req.user.role === 'admin'
+    ? {}
+    : req.user.role === 'event_organizer'
+      ? { _id: req.user.assignedEventId }
+      : { coordinatorId: req.user._id };
   const now = new Date();
   const events = await Event.find(scope).sort({ startAt: -1 });
   const ids = events.map((e) => e._id);

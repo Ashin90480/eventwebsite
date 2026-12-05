@@ -57,11 +57,11 @@ export default function Dashboard() {
       <PageHeader
         title={`${greet}, ${(user?.name || '').split(' ')[0] || 'there'}`}
         subtitle="Here is what is happening across your events."
-        actions={
+        actions={user?.role !== 'event_organizer' && (
           <Link to="/events?new=1">
             <Button icon={Plus}>New event</Button>
           </Link>
-        }
+        )}
       />
       {error && <ErrorNote onRetry={load}>{error}</ErrorNote>}
 
@@ -90,7 +90,12 @@ export default function Dashboard() {
                   </Link>
                 </div>
                 {data.upcoming.length === 0 ? (
-                  <EmptyState icon={CalendarDays} title="Nothing scheduled" text="Create an event and share its registration link." action={<Link to="/events?new=1"><Button icon={Plus}>Create event</Button></Link>} />
+                  <EmptyState
+                    icon={CalendarDays}
+                    title="Nothing scheduled"
+                    text={user?.role === 'event_organizer' ? 'Your assigned event is not scheduled in this date range.' : 'Create an event and share its registration link.'}
+                    action={user?.role !== 'event_organizer' && <Link to="/events?new=1"><Button icon={Plus}>Create event</Button></Link>}
+                  />
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {data.upcoming.map((e) => (

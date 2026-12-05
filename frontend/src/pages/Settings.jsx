@@ -159,7 +159,7 @@ export default function Settings() {
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-slate-500">Name</dt><dd className="font-medium text-ink">{user?.name}</dd></div>
           <div className="min-w-0"><dt className="text-xs text-slate-500">Email</dt><dd className="truncate font-medium text-ink">{user?.email}</dd></div>
-          <div><dt className="text-xs text-slate-500">Role</dt><dd className="font-medium capitalize text-ink">{user?.role}</dd></div>
+          <div><dt className="text-xs text-slate-500">Role</dt><dd className="font-medium text-ink">{user?.role === 'event_organizer' ? 'Event organizer' : user?.role}</dd></div>
         </dl>
       </Card>
 

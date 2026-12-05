@@ -6,6 +6,7 @@ import EventForm from '../components/EventForm.jsx';
 import { Badge, Button, Card, CopyButton, EmptyState, ErrorNote, Input, Modal, PageHeader, Pagination, ProgressBar, Select, Skeleton } from '../components/ui.jsx';
 import { useToast } from '../components/toast.jsx';
 import { useEvent } from '../eventContext.jsx';
+import { useAuth } from '../auth.jsx';
 import { EVENT_STATUS, fmtDateTime, publicRegistrationUrl } from '../format.js';
 
 const FILTERS = [
@@ -73,6 +74,7 @@ function EventCard({ e, onOpen }) {
 export default function Events() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
   const { select, reloadEvents } = useEvent();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -83,7 +85,7 @@ export default function Events() {
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState('');
-  const [creating, setCreating] = useState(params.get('new') === '1');
+  const [creating, setCreating] = useState(params.get('new') === '1' && user?.role !== 'event_organizer');
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -142,7 +144,11 @@ export default function Events() {
 
   return (
     <div className="rise">
-      <PageHeader title="Events" subtitle="Create events, share registration links and track attendance." actions={<Button icon={Plus} onClick={() => setCreating(true)}>New event</Button>} />
+      <PageHeader
+        title="Events"
+        subtitle="Create events, share registration links and track attendance."
+        actions={user?.role !== 'event_organizer' && <Button icon={Plus} onClick={() => setCreating(true)}>New event</Button>}
+      />
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
@@ -179,7 +185,7 @@ export default function Events() {
             icon={CalendarDays}
             title={debounced || status ? 'No events match' : 'No events yet'}
             text={debounced || status ? 'Try a different search or filter.' : 'Create your first event to get a shareable registration page.'}
-            action={!debounced && !status && <Button icon={Plus} onClick={() => setCreating(true)}>Create event</Button>}
+            action={user?.role !== 'event_organizer' && !debounced && !status && <Button icon={Plus} onClick={() => setCreating(true)}>Create event</Button>}
           />
         </Card>
       )}

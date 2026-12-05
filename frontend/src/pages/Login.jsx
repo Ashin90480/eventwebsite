@@ -32,8 +32,11 @@ export default function Login() {
     setError('');
     setBusy(true);
     try {
-      await login(email.trim(), password);
-      navigate(loc.state?.from || '/', { replace: true });
+      const signedInUser = await login(email.trim(), password);
+      const destination = signedInUser.role === 'event_organizer' && signedInUser.eventId
+        ? `/events/${signedInUser.eventId}`
+        : loc.state?.from || '/';
+      navigate(destination, { replace: true });
     } catch (err) {
       setError(errMsg(err));
     } finally {

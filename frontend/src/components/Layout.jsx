@@ -85,7 +85,9 @@ function SidebarBody({ onNavigate }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
-            <p className="truncate text-xs text-white/50">{user?.role === 'admin' ? 'Administrator' : 'Coordinator'}</p>
+            <p className="truncate text-xs text-white/50">
+              {user?.role === 'admin' ? 'Administrator' : user?.role === 'event_organizer' ? 'Event organizer' : 'Coordinator'}
+            </p>
           </div>
           <button onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white">
             <LogOut className="size-4" />

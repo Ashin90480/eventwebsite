@@ -8,7 +8,13 @@ import { Coordinator } from '../models/index.js';
 import { AppError } from '../utils/helpers.js';
 
 const router = Router();
-const view = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role });
+const view = (u) => ({
+  id: u._id,
+  name: u.name,
+  email: u.email,
+  role: u.role,
+  ...(u.role === 'event_organizer' && u.assignedEventId ? { eventId: String(u.assignedEventId) } : {}),
+});
 
 // Compared against when the email is unknown so response time doesn't reveal valid accounts.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);

@@ -169,6 +169,8 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 
 Each event's public registration form displays only its configured questions. Configure a required short-answer question mapped to both Name and Email; events without those mappings show their configured questions but cannot accept registrations until the form is completed.
 
+Admins can assign email/password event-organizer accounts to individual events. Organizers can access only their assigned event workspace; requested changes to event details remain pending until an admin approves them.
+
 Integrity is enforced by unique indexes, not UI checks: `{eventId, studentId}`, `{eventId, registrationId}`, `{qrTokenHash}` on registrations, and `{eventRegistrationId}` on attendance.
 
 ## How QR security works

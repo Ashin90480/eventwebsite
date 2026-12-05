@@ -26,7 +26,9 @@ export async function loadEvent(req, _res, next) {
   if (!mongoose.isValidObjectId(eventId)) throw notFound;
   const ev = await Event.findById(eventId);
   if (!ev) throw notFound;
-  if (req.user.role !== 'admin' && !ev.coordinatorId.equals(req.user._id)) throw notFound;
+  const ownsEvent = req.user.role === 'coordinator' && ev.coordinatorId.equals(req.user._id);
+  const assignedOrganizer = req.user.role === 'event_organizer' && String(req.user.assignedEventId) === String(ev._id);
+  if (req.user.role !== 'admin' && !ownsEvent && !assignedOrganizer) throw notFound;
   req.event = ev;
   next();
 }
