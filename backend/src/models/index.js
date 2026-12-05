@@ -69,6 +69,7 @@ const eventEditRequestSchema = new Schema(
   {
     eventId: { ...ref('Event'), required: true, index: true },
     organizerId: { ...ref('Coordinator'), required: true },
+    type: { type: String, enum: ['event_details', 'registration_questions'], default: 'event_details' },
     changes: { type: Schema.Types.Mixed, required: true },
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
     reviewedBy: { ...ref('Coordinator'), default: null },

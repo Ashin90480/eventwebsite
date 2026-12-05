@@ -22,6 +22,7 @@ function changeValue(key, value) {
 
 function RequestCard({ item, isAdmin, busy, onReview }) {
   const tone = item.status === 'approved' ? 'green' : item.status === 'rejected' ? 'red' : 'amber';
+  const isQuestionRequest = item.type === 'registration_questions';
   return (
     <div className="rounded-xl border border-slate-200 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -31,18 +32,33 @@ function RequestCard({ item, isAdmin, busy, onReview }) {
         </div>
         <Badge tone={tone}>{item.status}</Badge>
       </div>
-      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-        {Object.entries(item.changes || {}).map(([key, value]) => (
-          <div key={key} className="min-w-0">
-            <dt className="text-xs text-slate-500">{CHANGE_LABELS[key] || key}</dt>
-            <dd className="break-words font-medium text-ink">{changeValue(key, value)}</dd>
-          </div>
-        ))}
-      </dl>
+      {isQuestionRequest ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm font-medium text-ink">Proposed participant questions</p>
+          {(item.changes?.fields || []).map((field, index) => (
+            <div key={field.key || index} className="rounded-lg bg-slate-50 px-3 py-2">
+              <p className="text-sm font-medium text-ink">{index + 1}. {field.label} {field.required ? <span className="text-red-600">*</span> : null}</p>
+              <p className="text-xs text-slate-500">
+                {field.type === 'text' ? 'Short answer' : field.type === 'textarea' ? 'Paragraph' : field.type === 'select' ? 'Dropdown' : 'Checkbox'}
+                {field.options?.length ? ` · ${field.options.join(', ')}` : ''}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          {Object.entries(item.changes || {}).map(([key, value]) => (
+            <div key={key} className="min-w-0">
+              <dt className="text-xs text-slate-500">{CHANGE_LABELS[key] || key}</dt>
+              <dd className="break-words font-medium text-ink">{changeValue(key, value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {item.reviewNote && <p className="mt-3 text-sm text-slate-600">Admin note: {item.reviewNote}</p>}
       {isAdmin && item.status === 'pending' && (
         <div className="mt-4 flex gap-2">
-          <Button size="sm" icon={Check} loading={busy} onClick={() => onReview(item.id, 'approve')}>Approve changes</Button>
+          <Button size="sm" icon={Check} loading={busy} onClick={() => onReview(item.id, 'approve')}>{isQuestionRequest ? 'Approve questions' : 'Approve changes'}</Button>
           <Button size="sm" variant="dangerSoft" icon={X} disabled={busy} onClick={() => onReview(item.id, 'reject')}>Reject</Button>
         </div>
       )}

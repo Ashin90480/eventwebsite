@@ -303,6 +303,27 @@ describe('event organizers and edit approvals', () => {
     assert.equal(updatedEvent.body.event.name, 'Approved Event Name');
     assert.equal(updatedEvent.body.event.description, 'Updated event details');
 
+    const proposedFields = [
+      { key: 'name', label: 'Name', type: 'text', required: true },
+      { key: 'email_id', label: 'Email ID', type: 'text', required: true },
+      { key: 'diet', label: 'Dietary requirements', type: 'text', required: false },
+    ];
+    const questionRequest = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
+      type: 'registration_questions',
+      fields: proposedFields,
+    });
+    assert.equal(questionRequest.status, 201, JSON.stringify(questionRequest.body));
+    assert.equal(questionRequest.body.item.type, 'registration_questions');
+    assert.equal(questionRequest.body.item.status, 'pending');
+    assert.ok(!(await api('get', `/api/events/${event.id}`, tokenAdmin)).body.event.registration.fields.some((field) => field.key === 'diet'));
+
+    const questionApproval = await api('post', `/api/events/${event.id}/edit-requests/${questionRequest.body.item.id}/review`, tokenAdmin)
+      .send({ decision: 'approve' });
+    assert.equal(questionApproval.status, 200, JSON.stringify(questionApproval.body));
+    assert.equal(questionApproval.body.item.status, 'approved');
+    const eventWithQuestions = await api('get', `/api/events/${event.id}`, tokenAdmin);
+    assert.deepEqual(eventWithQuestions.body.event.registration.fields.map((field) => field.key), ['name', 'email_id', 'diet']);
+
     const invalidScope = await api('post', `/api/events/${event.id}/edit-requests`, organizerToken).send({
       registration: { capacity: 100 },
     });
@@ -834,6 +855,41 @@ describe('public registration', () => {
     const csv = await api('get', `/api/events/${ev.id}/reports/export?format=csv&type=participants`, tokenA);
     assert.ok(csv.text.includes('Mapped Participant'));
     assert.ok(!csv.text.includes('What is your name?'));
+  });
+
+  it('detects Name and Email ID labels and stores them as participant identity', async () => {
+    const ev = await makeEvent(tokenA, {
+      registration: {
+        fields: [
+          { key: 'name', label: 'Name', type: 'text', required: true },
+          { key: 'email_id', label: 'Email id', type: 'text', required: true },
+          { key: 'college', label: 'College', type: 'text', required: false },
+        ],
+      },
+    });
+    const info = await api('get', `/api/public/events/${ev.slug}`);
+    assert.equal(info.body.event.registration.fields[0].mapsTo, 'name');
+    assert.equal(info.body.event.registration.fields[1].mapsTo, 'email');
+
+    const created = await reg(ev.slug, {
+      name: 'Top level name',
+      email: 'top-level@example.com',
+      answers: { name: 'Labelled Participant', email_id: 'labelled@example.com', college: 'Example College' },
+    });
+    assert.equal(created.status, 201);
+    const registration = await M.EventRegistration.findOne({ registrationId: created.body.registrationId });
+    const student = await M.Student.findById(registration.studentId);
+    assert.equal(student.name, 'Labelled Participant');
+    assert.equal(student.email, 'labelled@example.com');
+    assert.equal(registration.answers.get('college'), 'Example College');
+    assert.equal(registration.answers.get('name'), undefined);
+    assert.equal(registration.answers.get('email_id'), undefined);
+
+    const csv = await api('get', `/api/events/${ev.id}/reports/export?format=csv&type=participants`, tokenA);
+    assert.ok(csv.text.includes('Labelled Participant'));
+    assert.ok(!csv.text.includes('Email id'));
+    assert.ok(csv.text.includes('College'));
+    assert.ok(csv.text.includes('Example College'));
   });
 
   it('applies capacity → waitlist, and cancelling promotes the next person', async () => {

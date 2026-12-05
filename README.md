@@ -167,9 +167,9 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 
 `Coordinator` · `Event` (+ `attendanceOpen`, `posterUrl`, `slug`, `registrationDeadline`, `seatsTaken`, `registration` settings: open / capacity / waitlist / requireApproval / custom fields) · `Student` (+ `coordinatorId`; unique per coordinator + email, so one person is never duplicated across that coordinator's events) · `EventRegistration` (+ `qrTokenCipher`, `status` registered/pending/waitlisted/rejected/cancelled, `source`, `answers`, `ticketCode`, `emailStatus`) · `Attendance` · `AuditLog` (+ `meta`).
 
-Each event's public registration form displays only its configured questions. Configure a required short-answer question mapped to both Name and Email; events without those mappings show their configured questions but cannot accept registrations until the form is completed.
+Each event's public registration form displays only its configured questions. Required short-answer questions labelled Name and Email (or Email ID) are automatically stored as participant identity fields for duplicate checks and ticket delivery. Events without both questions show their configured questions but cannot accept registrations until the form is completed.
 
-Admins can assign email/password event-organizer accounts to individual events. Organizers can access only their assigned event workspace; requested changes to event details remain pending until an admin approves them.
+Admins can assign email/password event-organizer accounts to individual events. Organizers can access only their assigned event workspace; requested changes to event details or participant registration questions remain pending until an admin approves them.
 
 Integrity is enforced by unique indexes, not UI checks: `{eventId, studentId}`, `{eventId, registrationId}`, `{qrTokenHash}` on registrations, and `{eventRegistrationId}` on attendance.
 

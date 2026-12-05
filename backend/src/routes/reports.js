@@ -3,6 +3,7 @@ import { Parser } from 'json2csv';
 import * as XLSX from 'xlsx';
 import { env } from '../config/env.js';
 import { Attendance, EventRegistration, REG_STATUSES } from '../models/index.js';
+import { registrationFieldTarget } from '../services/registrationFields.js';
 import { departmentStats, getRoster } from '../services/roster.js';
 import { audit } from '../utils/audit.js';
 import { AppError, safeCell, safeFilename } from '../utils/helpers.js';
@@ -80,7 +81,7 @@ router.get('/export', async (req, res) => {
     status: REG_STATUSES.includes(req.query.status) ? req.query.status : undefined,
     attendance: ['present', 'absent'].includes(req.query.attendance) ? req.query.attendance : undefined,
   };
-  const fields = (req.event.registration?.fields || []).filter((field) => !field.mapsTo);
+  const fields = (req.event.registration?.fields || []).filter((field) => !registrationFieldTarget(field));
   const base = safeFilename(req.event.name);
 
   const load = (extra) => getRoster(req.event._id, { ...f, ...extra, all: true, sort: 'name' }).then((r) => r.items);

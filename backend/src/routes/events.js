@@ -7,6 +7,7 @@ import { Attendance, AuditLog, Coordinator, Event, EventEditRequest, EventRegist
 import { countsFor, serializeEvent } from '../services/eventView.js';
 import { claimEventCreation, releaseEventCreation } from '../services/eventQuota.js';
 import { promoteWaitlist } from '../services/registrations.js';
+import { registrationFieldTarget } from '../services/registrationFields.js';
 import { audit } from '../utils/audit.js';
 import { AppError, escapeRegex, makeSlug, pageParams } from '../utils/helpers.js';
 import attendanceRouter from './attendance.js';
@@ -60,6 +61,10 @@ const eventDetailsPatchSchema = eventSchema
   .pick({ name: true, description: true, venue: true, startAt: true, endAt: true, posterUrl: true })
   .partial()
   .strict();
+const registrationQuestionsRequestSchema = z.object({
+  type: z.literal('registration_questions'),
+  fields: z.array(fieldSchema).max(10),
+}).strict();
 const organizerInput = z.object({
   name: z.string().trim().min(1).max(100),
   email: z.string().trim().toLowerCase().email(),
@@ -79,13 +84,14 @@ function checkDates(d) {
     if (f.type === 'select' && f.options.length < 2) {
       throw new AppError(400, 'VALIDATION', `"${f.label}" needs at least two options.`);
     }
-    if (f.mapsTo) {
-      if (mapped.has(f.mapsTo)) throw new AppError(400, 'VALIDATION', `Only one question can map to ${f.mapsTo}.`);
-      mapped.set(f.mapsTo, f);
+    const target = registrationFieldTarget(f);
+    if (target) {
+      if (mapped.has(target)) throw new AppError(400, 'VALIDATION', `Only one question can store the participant ${target}.`);
+      mapped.set(target, f);
     }
   }
   if (mapped.size && (!mapped.has('name') || !mapped.has('email'))) {
-    throw new AppError(400, 'VALIDATION', 'Map one question to Name and one question to Email, or remove all participant-field mappings.');
+    throw new AppError(400, 'VALIDATION', 'Add required short-answer questions labelled Name and Email (or Email ID).');
   }
   for (const key of ['name', 'email']) {
     const field = mapped.get(key);
@@ -113,6 +119,7 @@ function editRequestView(item) {
   return {
     id: item._id,
     eventId: item.eventId,
+    type: item.type || 'event_details',
     organizer: item.organizerId && {
       id: item.organizerId._id,
       name: item.organizerId.name,
@@ -281,19 +288,26 @@ router.get('/:eventId/edit-requests', loadEvent, async (req, res) => {
 
 router.post('/:eventId/edit-requests', loadEvent, async (req, res) => {
   requireRole(req, 'event_organizer', 'Only assigned event organizers can request event changes.');
-  const changes = eventDetailsPatchSchema.parse(req.body);
-  if (!Object.keys(changes).length) throw new AppError(400, 'VALIDATION', 'Add at least one event detail to change.');
+  const isQuestionRequest = req.body?.type === 'registration_questions';
+  const type = isQuestionRequest ? 'registration_questions' : 'event_details';
+  const changes = isQuestionRequest
+    ? { fields: registrationQuestionsRequestSchema.parse(req.body).fields }
+    : eventDetailsPatchSchema.parse(req.body);
+  if (!Object.keys(changes).length) throw new AppError(400, 'VALIDATION', 'Add at least one change to request.');
   checkDates({
-    startAt: changes.startAt ?? req.event.startAt,
-    endAt: changes.endAt ?? req.event.endAt,
+    startAt: req.event.startAt,
+    endAt: req.event.endAt,
     registrationDeadline: req.event.registrationDeadline,
+    registration: isQuestionRequest ? { fields: changes.fields } : undefined,
   });
   const item = await EventEditRequest.create({
     eventId: req.event._id,
     organizerId: req.user._id,
+    type,
     changes,
   });
-  await audit(req, req.event, 'event.edit_request', `Change request submitted for ${req.event.name}`);
+  const subject = isQuestionRequest ? 'registration question changes' : 'event detail changes';
+  await audit(req, req.event, 'event.edit_request', `Organizer requested ${subject} for ${req.event.name}`);
   res.status(201).json({ item: editRequestView(await item.populate('organizerId', 'name email')) });
 });
 
@@ -309,14 +323,25 @@ router.post('/:eventId/edit-requests/:requestId/review', loadEvent, async (req, 
   if (item.status !== 'pending') throw new AppError(409, 'REQUEST_ALREADY_REVIEWED', 'This edit request has already been reviewed.');
 
   if (decision.decision === 'approve') {
-    const changes = eventDetailsPatchSchema.parse(item.changes);
-    checkDates({
-      startAt: changes.startAt ?? req.event.startAt,
-      endAt: changes.endAt ?? req.event.endAt,
-      registrationDeadline: req.event.registrationDeadline,
-    });
-    for (const key of ['name', 'description', 'venue', 'startAt', 'endAt', 'posterUrl']) {
-      if (changes[key] !== undefined) req.event[key] = changes[key];
+    if (item.type === 'registration_questions') {
+      const { fields } = registrationQuestionsRequestSchema.parse({ type: item.type, ...item.changes });
+      checkDates({
+        startAt: req.event.startAt,
+        endAt: req.event.endAt,
+        registrationDeadline: req.event.registrationDeadline,
+        registration: { fields },
+      });
+      req.event.registration.fields = fields;
+    } else {
+      const changes = eventDetailsPatchSchema.parse(item.changes);
+      checkDates({
+        startAt: changes.startAt ?? req.event.startAt,
+        endAt: changes.endAt ?? req.event.endAt,
+        registrationDeadline: req.event.registrationDeadline,
+      });
+      for (const key of ['name', 'description', 'venue', 'startAt', 'endAt', 'posterUrl']) {
+        if (changes[key] !== undefined) req.event[key] = changes[key];
+      }
     }
     await req.event.save();
   }
@@ -326,7 +351,8 @@ router.post('/:eventId/edit-requests/:requestId/review', loadEvent, async (req, 
   item.reviewedAt = new Date();
   item.reviewNote = decision.note;
   await item.save();
-  await audit(req, req.event, `event.edit_request.${item.status}`, `${item.status === 'approved' ? 'Approved' : 'Rejected'} organizer changes for ${req.event.name}`);
+  const requestSubject = item.type === 'registration_questions' ? 'registration question changes' : 'event detail changes';
+  await audit(req, req.event, `event.edit_request.${item.status}`, `${item.status === 'approved' ? 'Approved' : 'Rejected'} organizer ${requestSubject} for ${req.event.name}`);
   await item.populate('organizerId', 'name email');
   await item.populate('reviewedBy', 'name');
   res.json({ item: editRequestView(item) });

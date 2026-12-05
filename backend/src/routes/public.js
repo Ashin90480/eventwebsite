@@ -6,6 +6,7 @@ import { publicWriteLimiter } from '../middleware/limiters.js';
 import { Attendance, Event, EventRegistration, Student } from '../models/index.js';
 import { deliverTicket, queueTicket } from '../services/mailer.js';
 import { createRegistration, registrationState, setStatus, upsertStudent } from '../services/registrations.js';
+import { registrationFieldTarget } from '../services/registrationFields.js';
 import { audit } from '../utils/audit.js';
 import { AppError, computeStatus, normEmail } from '../utils/helpers.js';
 import { decryptToken } from '../utils/qrToken.js';
@@ -51,14 +52,17 @@ function publicEventView(ev) {
       waitlisting: st.waitlisting,
       seatsLeft: st.seatsLeft,
       requireApproval: r.requireApproval,
-      fields: r.fields.map((f) => ({
-        key: f.key,
-        label: f.label,
-        type: f.type,
-        required: f.required,
-        options: f.options,
-        ...(f.mapsTo ? { mapsTo: f.mapsTo } : {}),
-      })),
+      fields: r.fields.map((f) => {
+        const mapsTo = registrationFieldTarget(f);
+        return {
+          key: f.key,
+          label: f.label,
+          type: f.type,
+          required: f.required,
+          options: f.options,
+          ...(mapsTo ? { mapsTo } : {}),
+        };
+      }),
     },
   };
 }
@@ -127,8 +131,9 @@ router.post('/events/:slug/register', publicWriteLimiter, async (req, res) => {
   const answers = {};
   for (const field of ev.registration.fields) {
     const value = validatedAnswers[field.key];
-    if (field.mapsTo) {
-      studentData[field.mapsTo] = value || '';
+    const target = registrationFieldTarget(field);
+    if (target) {
+      studentData[target] = value || '';
     } else if (value !== undefined) {
       answers[field.key] = value;
     }

@@ -122,7 +122,8 @@ export default function Register() {
   const [lostMsg, setLostMsg] = useState('');
   const [lostBusy, setLostBusy] = useState(false);
   const configuredFields = event?.registration?.fields || [];
-  const hasIdentityQuestions = configuredFields.some((field) => field.mapsTo === 'name') && configuredFields.some((field) => field.mapsTo === 'email');
+  const hasIdentityQuestions = configuredFields.some((field) => field.mapsTo === 'name' && field.type === 'text' && field.required)
+    && configuredFields.some((field) => field.mapsTo === 'email' && field.type === 'text' && field.required);
 
   useEffect(() => {
     let active = true;
@@ -316,7 +317,7 @@ export default function Register() {
               <form onSubmit={submit} className="space-y-4" noValidate>
                 {!hasIdentityQuestions && (
                   <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                    Registration will be available after the organiser adds required Name and Email questions.
+                    Registration needs required short-answer questions labelled Name and Email (or Email ID).
                   </p>
                 )}
                 {configuredFields.map(renderQuestion)}
