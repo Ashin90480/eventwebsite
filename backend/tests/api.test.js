@@ -197,6 +197,19 @@ describe('events', () => {
     const back = await api('put', `/api/events/${ev.id}`, tokenA).send({ status: 'auto' });
     assert.equal(back.body.event.status, 'ongoing');
   });
+  it('updates registration questions without replacing other registration settings', async () => {
+    const ev = await makeEvent(tokenA, { registration: { capacity: 40 } });
+    const update = await api('put', `/api/events/${ev.id}`, tokenA).send({
+      registration: {
+        fields: [{ key: 'meal_choice', label: 'Meal choice', type: 'select', required: true, options: ['Vegetarian', 'Vegan'] }],
+      },
+    });
+    assert.equal(update.status, 200, JSON.stringify(update.body));
+    assert.equal(update.body.event.registration.capacity, 40);
+    assert.deepEqual(update.body.event.registration.fields, [
+      { key: 'meal_choice', label: 'Meal choice', type: 'select', required: true, options: ['Vegetarian', 'Vegan'] },
+    ]);
+  });
   it('validates dates', async () => {
     const res = await api('post', '/api/events', tokenA).send({
       name: 'Bad dates',
@@ -582,6 +595,42 @@ describe('reports', () => {
     await addParticipant(tokenA, ev.id, { name: '=HYPERLINK("http://evil")' });
     const csv = await api('get', `/api/events/${ev.id}/reports/export?format=csv&type=participants`, tokenA);
     assert.ok(csv.text.includes(`"'=HYPERLINK`));
+  });
+  it('exports filtered participant CSV including event question answers', async () => {
+    const ev = await makeEvent(tokenA, {
+      registration: { fields: [{ key: 'meal', label: 'Meal choice', type: 'text' }] },
+    });
+    const register = async (name, email) => {
+      const res = await api('post', `/api/public/events/${ev.slug}/register`).send({
+        ...person({ name, email, department: 'CSE', academicYear: '2nd Year' }),
+        answers: { meal: 'Vegan' },
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      return M.EventRegistration.findOne({ registrationId: res.body.registrationId });
+    };
+
+    const absent = await register('CSV Absent', 'csv-absent@example.com');
+    const present = await register('CSV Present', 'csv-present@example.com');
+    const pending = await register('CSV Pending', 'csv-pending@example.com');
+    await api('patch', `/api/events/${ev.id}/registrations/${pending._id}/status`, tokenA).send({ status: 'pending' });
+    await open(tokenA, ev.id);
+    await scan(tokenA, ev.id, await tokenFor(present._id));
+
+    const csv = await api('get', `/api/events/${ev.id}/reports/export`, tokenA).query({
+      format: 'csv',
+      type: 'participants',
+      search: 'CSV',
+      department: 'CSE',
+      academicYear: '2nd Year',
+      status: 'registered',
+      attendance: 'absent',
+    });
+    assert.equal(csv.status, 200);
+    assert.ok(csv.text.includes('Meal choice'));
+    assert.ok(csv.text.includes('CSV Absent'));
+    assert.ok(csv.text.includes('Vegan'));
+    assert.ok(!csv.text.includes('CSV Present'));
+    assert.ok(!csv.text.includes('CSV Pending'));
   });
 });
 

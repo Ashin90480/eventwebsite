@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Check, Eye, Mail, MessageCircle, Plus, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ClipboardList, Download, Eye, Mail, MessageCircle, Plus, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { api, download, errCode, errMsg } from '../api.js';
 import EventGate from '../components/EventGate.jsx';
 import ImportWizard from '../components/ImportWizard.jsx';
 import QrImage from '../components/QrImage.jsx';
+import RegistrationQuestionsModal from '../components/RegistrationQuestionsModal.jsx';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorNote, Field, IconButton, Input, Modal, PageHeader, Pagination, Select, Skeleton } from '../components/ui.jsx';
 import { useToast } from '../components/toast.jsx';
 import { useEvent } from '../eventContext.jsx';
@@ -240,7 +241,7 @@ function ParticipantModal({ rid, event, onClose, onChanged, changeStatus }) {
 
 /* ---------- page ---------- */
 function StudentsInner() {
-  const { event, refresh } = useEvent();
+  const { event, refresh, setEvent } = useEvent();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -254,12 +255,14 @@ function StudentsInner() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [meta, setMeta] = useState({ departments: [], academicYears: [] });
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(new Set());
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [editingQuestions, setEditingQuestions] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [force, setForce] = useState(null);
 
@@ -305,6 +308,25 @@ function StudentsInner() {
   }, [event.id, data?.total]);
 
   const changed = useCallback(() => { load(); refresh(); }, [load, refresh]);
+
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      await download(`/events/${event.id}/reports/export`, {
+        format: 'csv',
+        type: 'participants',
+        search: debounced || undefined,
+        department: dept || undefined,
+        academicYear: year || undefined,
+        attendance: attendance || undefined,
+        status: status || undefined,
+      }, 'participants.csv');
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function changeStatus(row, newStatus, forced = false) {
     try {
@@ -358,6 +380,8 @@ function StudentsInner() {
         actions={
           <>
             <Button variant="secondary" icon={Upload} onClick={() => setImporting(true)}>Import</Button>
+            <Button variant="secondary" icon={ClipboardList} onClick={() => setEditingQuestions(true)}>Edit questions</Button>
+            <Button variant="secondary" icon={Download} loading={exporting} onClick={exportCsv}>Export CSV</Button>
             <Button icon={UserPlus} onClick={() => setAdding(true)}>Add participant</Button>
           </>
         }
@@ -489,6 +513,17 @@ function StudentsInner() {
           await changeStatus(f.row, f.status, true);
         }}
       />
+      {editingQuestions && (
+        <RegistrationQuestionsModal
+          event={event}
+          onClose={() => setEditingQuestions(false)}
+          onSaved={(updatedEvent) => {
+            setEvent(updatedEvent);
+            setEditingQuestions(false);
+            toast.success('Registration questions saved');
+          }}
+        />
+      )}
     </div>
   );
 }

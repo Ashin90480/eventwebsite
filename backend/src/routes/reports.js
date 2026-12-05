@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Parser } from 'json2csv';
 import * as XLSX from 'xlsx';
 import { env } from '../config/env.js';
-import { Attendance, EventRegistration } from '../models/index.js';
+import { Attendance, EventRegistration, REG_STATUSES } from '../models/index.js';
 import { departmentStats, getRoster } from '../services/roster.js';
 import { audit } from '../utils/audit.js';
 import { AppError, safeCell, safeFilename } from '../utils/helpers.js';
@@ -74,7 +74,12 @@ function toRows(items, fieldKeys) {
 router.get('/export', async (req, res) => {
   const format = req.query.format === 'xlsx' ? 'xlsx' : 'csv';
   const type = ['participants', 'attendance', 'present', 'absent'].includes(req.query.type) ? req.query.type : 'participants';
-  const f = { ...filtersOf(req.query), search: req.query.search || undefined };
+  const f = {
+    ...filtersOf(req.query),
+    search: req.query.search || undefined,
+    status: REG_STATUSES.includes(req.query.status) ? req.query.status : undefined,
+    attendance: ['present', 'absent'].includes(req.query.attendance) ? req.query.attendance : undefined,
+  };
   const fields = req.event.registration?.fields || [];
   const base = safeFilename(req.event.name);
 

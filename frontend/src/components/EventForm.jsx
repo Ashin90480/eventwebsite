@@ -1,18 +1,7 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
 import { fromInput, toInput } from '../format.js';
 import { Button, Field, Input, Select, Textarea, Toggle } from './ui.jsx';
-
-const slugKey = (label, taken) => {
-  let base = String(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-  if (!/^[a-z]/.test(base)) base = `f_${base}`;
-  base = base.slice(0, 26) || 'field';
-  let key = base;
-  let i = 2;
-  while (taken.has(key)) key = `${base}_${i++}`;
-  taken.add(key);
-  return key;
-};
+import RegistrationQuestionsEditor, { buildRegistrationQuestions, validateRegistrationQuestions } from './RegistrationQuestionsEditor.jsx';
 
 function defaultTimes() {
   const s = new Date();
@@ -48,7 +37,6 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
 
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const flip = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
-  const setField = (i, patch) => setFields((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   function validate() {
     const e = {};
@@ -61,10 +49,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
     for (const u of ['posterUrl', 'whatsappGroupUrl']) {
       if (f[u] && !/^https?:\/\//i.test(f[u].trim())) e[u] = 'Must start with http:// or https://';
     }
-    fields.forEach((x, i) => {
-      if (!x.label.trim()) e[`field${i}`] = 'Label is required';
-      else if (x.type === 'select' && x.options.split(',').map((s) => s.trim()).filter(Boolean).length < 2) e[`field${i}`] = 'Add at least two options, separated by commas';
-    });
+    Object.assign(e, validateRegistrationQuestions(fields));
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -73,7 +58,6 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
     ev.preventDefault();
     setFormError('');
     if (!validate()) return;
-    const taken = new Set(fields.filter((x) => x.key).map((x) => x.key));
     const payload = {
       name: f.name.trim(),
       description: f.description.trim(),
@@ -90,13 +74,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
         waitlist: f.waitlist,
         requireApproval: f.requireApproval,
         confirmationMessage: f.confirmationMessage.trim(),
-        fields: fields.map((x) => ({
-          key: x.key || slugKey(x.label, taken),
-          label: x.label.trim(),
-          type: x.type,
-          required: Boolean(x.required),
-          options: x.type === 'select' ? x.options.split(',').map((s) => s.trim()).filter(Boolean) : [],
-        })),
+        fields: buildRegistrationQuestions(fields),
       },
     };
     setBusy(true);
@@ -164,50 +142,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel = 'Sa
           <Input value={f.confirmationMessage} onChange={set('confirmationMessage')} maxLength={500} />
         </Field>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-medium text-slate-700">Extra questions</p>
-            {fields.length < 10 && (
-              <Button size="sm" variant="secondary" icon={Plus} onClick={() => setFields((l) => [...l, { key: '', label: '', type: 'text', required: false, options: '' }])}>
-                Add question
-              </Button>
-            )}
-          </div>
-          {fields.length === 0 && <p className="text-xs text-slate-500">Name, e-mail, phone, department and year are always asked. Add more here (T-shirt size, food preference…).</p>}
-          <div className="space-y-3">
-            {fields.map((x, i) => (
-              <div key={i} className="rounded-lg border border-slate-200 bg-white p-3">
-                <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-                  <Field label="Question" error={errors[`field${i}`]}>
-                    <Input value={x.label} onChange={(e) => setField(i, { label: e.target.value })} maxLength={100} invalid={!!errors[`field${i}`]} />
-                  </Field>
-                  <Field label="Type">
-                    <Select value={x.type} onChange={(e) => setField(i, { type: e.target.value })}>
-                      <option value="text">Short text</option>
-                      <option value="textarea">Long text</option>
-                      <option value="select">Choice</option>
-                      <option value="checkbox">Checkbox</option>
-                    </Select>
-                  </Field>
-                </div>
-                {x.type === 'select' && (
-                  <Field label="Options" className="mt-3" hint="Separate with commas">
-                    <Input value={x.options} onChange={(e) => setField(i, { options: e.target.value })} placeholder="S, M, L, XL" />
-                  </Field>
-                )}
-                <div className="mt-3 flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-sm text-slate-600">
-                    <input type="checkbox" checked={x.required} onChange={(e) => setField(i, { required: e.target.checked })} className="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
-                    Required
-                  </label>
-                  <Button size="sm" variant="dangerSoft" icon={Trash2} onClick={() => setFields((l) => l.filter((_, j) => j !== i))}>
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <RegistrationQuestionsEditor fields={fields} setFields={setFields} errors={errors} />
       </section>
 
       {formError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
