@@ -11,7 +11,7 @@ export default function RegistrationQuestionsModal({ event, onClose, onSaved }) 
 
   async function save(e) {
     e.preventDefault();
-    const nextErrors = validateRegistrationQuestions(fields);
+    const nextErrors = validateRegistrationQuestions(fields, { requireIdentity: true });
     setErrors(nextErrors);
     setSaveError('');
     if (Object.keys(nextErrors).length) return;
@@ -34,7 +34,7 @@ export default function RegistrationQuestionsModal({ event, onClose, onSaved }) 
   return (
     <Modal open onClose={close} title={`Registration questions · ${event.name}`} size="lg">
       <form onSubmit={save} className="space-y-4">
-        <p className="text-sm text-slate-600">Add up to 10 event-specific questions. Standard participant fields (name, email, phone, roll/registration no., department, and year) stay on the form. Choose short answers, paragraphs, dropdown choices, or a required checkbox.</p>
+        <p className="text-sm text-slate-600">Create this event’s registration form from questions. Map one required short-answer question to Name and one to Email; these replace the pre-set fields so participant records and ticket delivery work. Add up to 10 questions per event.</p>
         <RegistrationQuestionsEditor fields={fields} setFields={setFields} errors={errors} />
         {saveError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{saveError}</p>}
         <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white py-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>

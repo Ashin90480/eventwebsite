@@ -210,6 +210,16 @@ describe('events', () => {
       { key: 'meal_choice', label: 'Meal choice', type: 'select', required: true, options: ['Vegetarian', 'Vegan'] },
     ]);
   });
+  it('requires Name and Email mappings when participant fields are mapped', async () => {
+    const ev = await makeEvent(tokenA);
+    const update = await api('put', `/api/events/${ev.id}`, tokenA).send({
+      registration: {
+        fields: [{ key: 'custom_name', label: 'Your name', type: 'text', required: true, mapsTo: 'name' }],
+      },
+    });
+    assert.equal(update.status, 400);
+    assert.equal(update.body.error.code, 'VALIDATION');
+  });
   it('validates dates', async () => {
     const res = await api('post', '/api/events', tokenA).send({
       name: 'Bad dates',
@@ -701,6 +711,45 @@ describe('public registration', () => {
     assert.equal(ok.status, 201);
     const list = await api('get', `/api/events/${ev.id}/registrations`, tokenA);
     assert.equal(list.body.items[0].answers.size, 'M');
+  });
+
+  it('uses mapped questions for participant details and keeps only custom answers', async () => {
+    const ev = await makeEvent(tokenA, {
+      registration: {
+        fields: [
+          { key: 'full_name', label: 'What is your name?', type: 'text', required: true, mapsTo: 'name' },
+          { key: 'contact_email', label: 'Where should we send your ticket?', type: 'text', required: true, mapsTo: 'email' },
+          { key: 'meal', label: 'Meal choice', type: 'select', required: true, options: ['Vegetarian', 'Vegan'] },
+        ],
+      },
+    });
+    const info = await api('get', `/api/public/events/${ev.slug}`);
+    assert.equal(info.body.event.registration.fields[0].mapsTo, 'name');
+    assert.equal(info.body.event.registration.fields[1].mapsTo, 'email');
+
+    const missingName = await reg(ev.slug, {
+      answers: { contact_email: 'mapped@example.com', meal: 'Vegan' },
+    });
+    assert.equal(missingName.status, 400);
+
+    const created = await reg(ev.slug, {
+      name: 'Top level name',
+      email: 'top-level@example.com',
+      department: '',
+      academicYear: '',
+      answers: { full_name: 'Mapped Participant', contact_email: 'mapped@example.com', meal: 'Vegan' },
+    });
+    assert.equal(created.status, 201);
+    const registration = await M.EventRegistration.findOne({ registrationId: created.body.registrationId });
+    const student = await M.Student.findById(registration.studentId);
+    assert.equal(student.name, 'Mapped Participant');
+    assert.equal(student.email, 'mapped@example.com');
+    assert.equal(registration.answers.get('meal'), 'Vegan');
+    assert.equal(registration.answers.get('full_name'), undefined);
+    assert.equal(registration.answers.get('contact_email'), undefined);
+    const csv = await api('get', `/api/events/${ev.id}/reports/export?format=csv&type=participants`, tokenA);
+    assert.ok(csv.text.includes('Mapped Participant'));
+    assert.ok(!csv.text.includes('What is your name?'));
   });
 
   it('applies capacity → waitlist, and cancelling promotes the next person', async () => {

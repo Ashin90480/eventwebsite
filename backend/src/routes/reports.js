@@ -80,7 +80,7 @@ router.get('/export', async (req, res) => {
     status: REG_STATUSES.includes(req.query.status) ? req.query.status : undefined,
     attendance: ['present', 'absent'].includes(req.query.attendance) ? req.query.attendance : undefined,
   };
-  const fields = req.event.registration?.fields || [];
+  const fields = (req.event.registration?.fields || []).filter((field) => !field.mapsTo);
   const base = safeFilename(req.event.name);
 
   const load = (extra) => getRoster(req.event._id, { ...f, ...extra, all: true, sort: 'name' }).then((r) => r.items);

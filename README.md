@@ -4,7 +4,7 @@ College event management with QR attendance. Coordinators create events, import 
 
 **New:** every event also gets a public registration page. Students sign up themselves (no login), get their personal QR ticket by e-mail and on a ticket page, and coordinators can set a seat limit, a waiting list, a deadline, approval and extra questions. See [Online registration](#online-registration--e-mail-tickets).
 
-On an event's **Participants** page, **Edit questions** opens a focused builder for up to 10 event-specific public-form questions (standard participant fields remain fixed), while **Export CSV** downloads the list using the current search and filters, including answers to event-specific questions. The same questions can also be edited in the event editor.
+On an event's **Participants** page, **Edit questions** opens a focused builder for up to 10 event-specific public-form questions. Map one required short-answer question to **Name** and one to **Email**; once configured, that event's public form shows only its admin-created questions. Each event has its own form. **Export CSV** follows the participant filters and includes custom answers.
 
 Stack: React + Vite + Tailwind v4 · Node + Express 5 · MongoDB Atlas (Mongoose) · JWT · `qrcode` · `html5-qrcode` · `xlsx` + `json2csv`.
 

@@ -27,6 +27,7 @@ const fieldSchema = z.object({
   type: z.enum(['text', 'textarea', 'select', 'checkbox']).default('text'),
   required: z.boolean().default(false),
   options: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  mapsTo: z.enum(['name', 'email', 'phone', 'department', 'academicYear', 'rollNo']).optional(),
 });
 
 const registrationSchema = z
@@ -61,9 +62,23 @@ function checkDates(d) {
   }
   const keys = (d.registration?.fields || []).map((f) => f.key);
   if (new Set(keys).size !== keys.length) throw new AppError(400, 'VALIDATION', 'Custom field keys must be unique.');
+  const mapped = new Map();
   for (const f of d.registration?.fields || []) {
     if (f.type === 'select' && f.options.length < 2) {
       throw new AppError(400, 'VALIDATION', `"${f.label}" needs at least two options.`);
+    }
+    if (f.mapsTo) {
+      if (mapped.has(f.mapsTo)) throw new AppError(400, 'VALIDATION', `Only one question can map to ${f.mapsTo}.`);
+      mapped.set(f.mapsTo, f);
+    }
+  }
+  if (mapped.size && (!mapped.has('name') || !mapped.has('email'))) {
+    throw new AppError(400, 'VALIDATION', 'Map one question to Name and one question to Email, or remove all participant-field mappings.');
+  }
+  for (const key of ['name', 'email']) {
+    const field = mapped.get(key);
+    if (field && (field.type !== 'text' || !field.required)) {
+      throw new AppError(400, 'VALIDATION', `The ${key === 'name' ? 'Name' : 'Email'} question must be a required short answer.`);
     }
   }
 }

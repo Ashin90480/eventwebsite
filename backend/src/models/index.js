@@ -27,6 +27,7 @@ const fieldSchema = new Schema(
     type: { type: String, enum: ['text', 'textarea', 'select', 'checkbox'], default: 'text' },
     required: { type: Boolean, default: false },
     options: { type: [String], default: [] },
+    mapsTo: { type: String, enum: ['name', 'email', 'phone', 'department', 'academicYear', 'rollNo'] },
   },
   { _id: false },
 );

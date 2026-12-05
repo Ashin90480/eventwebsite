@@ -54,6 +54,7 @@ export function serializeEvent(ev, counts) {
         type: f.type,
         required: f.required,
         options: f.options,
+        ...(f.mapsTo ? { mapsTo: f.mapsTo } : {}),
       })),
     },
     registrationState: registrationState(ev),

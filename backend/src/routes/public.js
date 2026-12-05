@@ -51,7 +51,14 @@ function publicEventView(ev) {
       waitlisting: st.waitlisting,
       seatsLeft: st.seatsLeft,
       requireApproval: r.requireApproval,
-      fields: r.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, required: f.required, options: f.options })),
+      fields: r.fields.map((f) => ({
+        key: f.key,
+        label: f.label,
+        type: f.type,
+        required: f.required,
+        options: f.options,
+        ...(f.mapsTo ? { mapsTo: f.mapsTo } : {}),
+      })),
     },
   };
 }
@@ -71,8 +78,8 @@ const registerSchema = z.object({
   name: z.string().trim().min(2, 'Please enter your full name').max(100),
   email: z.string().trim().toLowerCase().email('Enter a valid email address').max(200),
   phone,
-  department: z.string().trim().min(1, 'Department is required').max(100),
-  academicYear: z.string().trim().min(1, 'Year is required').max(30),
+  department: z.string().trim().max(100).default(''),
+  academicYear: z.string().trim().max(30).default(''),
   rollNo: z.string().trim().max(50).default(''),
   answers: z.record(z.string().max(500)).default({}),
   website: z.string().optional(), // honeypot: real people never see or fill this
@@ -115,8 +122,18 @@ router.post('/events/:slug/register', publicWriteLimiter, async (req, res) => {
   const st = registrationState(ev);
   if (!st.open) throw new AppError(403, 'REGISTRATION_CLOSED', CLOSED_MESSAGES[st.closedReason], { reason: st.closedReason });
 
-  const answers = cleanAnswers(ev.registration.fields, body.answers);
-  const student = await upsertStudent(ev.coordinatorId, body);
+  const validatedAnswers = cleanAnswers(ev.registration.fields, body.answers);
+  const studentData = { ...body };
+  const answers = {};
+  for (const field of ev.registration.fields) {
+    const value = validatedAnswers[field.key];
+    if (field.mapsTo) {
+      studentData[field.mapsTo] = value || '';
+    } else if (value !== undefined) {
+      answers[field.key] = value;
+    }
+  }
+  const student = await upsertStudent(ev.coordinatorId, registerSchema.parse(studentData));
   const reg = await createRegistration({ event: ev, student, source: 'public', answers, mode: 'public' });
 
   await audit(null, ev, 'registration.public', `${student.name} (${reg.registrationId}) → ${reg.status}`);

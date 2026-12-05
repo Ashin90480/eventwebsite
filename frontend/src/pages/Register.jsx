@@ -121,6 +121,8 @@ export default function Register() {
   const [lostEmail, setLostEmail] = useState('');
   const [lostMsg, setLostMsg] = useState('');
   const [lostBusy, setLostBusy] = useState(false);
+  const configuredFields = event?.registration?.fields || [];
+  const hasIdentityQuestions = configuredFields.some((field) => field.mapsTo === 'name') && configuredFields.some((field) => field.mapsTo === 'email');
 
   useEffect(() => {
     let active = true;
@@ -156,14 +158,19 @@ export default function Register() {
 
   function validate() {
     const er = {};
-    if (f.name.trim().length < 2) er.name = 'Please enter your full name';
-    if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) er.email = 'Enter a valid email address';
-    if (f.phone && !/^\+?[0-9 ()-]{7,20}$/.test(f.phone.trim())) er.phone = 'That phone number looks invalid';
-    if (!f.department.trim()) er.department = 'Department is required';
-    if (!f.academicYear) er.academicYear = 'Choose your year';
-    for (const q of event.registration.fields) {
+    if (!hasIdentityQuestions) {
+      if (f.name.trim().length < 2) er.name = 'Please enter your full name';
+      if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) er.email = 'Enter a valid email address';
+      if (f.phone && !/^\+?[0-9 ()-]{7,20}$/.test(f.phone.trim())) er.phone = 'That phone number looks invalid';
+      if (!f.department.trim()) er.department = 'Department is required';
+      if (!f.academicYear) er.academicYear = 'Choose your year';
+    }
+    for (const q of configuredFields) {
       const v = answers[q.key];
       if (q.required && (q.type === 'checkbox' ? v !== 'true' : !String(v || '').trim())) er[`a_${q.key}`] = q.type === 'checkbox' ? 'Please tick this box' : 'This is required';
+      else if (q.mapsTo === 'name' && String(v || '').trim().length < 2) er[`a_${q.key}`] = 'Enter your full name';
+      else if (q.mapsTo === 'email' && !/^\S+@\S+\.\S+$/.test(String(v || '').trim())) er[`a_${q.key}`] = 'Enter a valid email address';
+      else if (q.mapsTo === 'phone' && v && !/^\+?[0-9 ()-]{7,20}$/.test(String(v).trim())) er[`a_${q.key}`] = 'That phone number looks invalid';
     }
     setErrors(er);
     return Object.keys(er).length === 0;
@@ -174,9 +181,25 @@ export default function Register() {
     setFormError('');
     if (!validate()) return;
     setBusy(true);
+    const profile = {
+      name: f.name.trim(),
+      email: f.email.trim(),
+      phone: f.phone.trim(),
+      department: f.department.trim(),
+      academicYear: f.academicYear,
+      rollNo: f.rollNo.trim(),
+    };
+    const customAnswers = {};
+    for (const q of configuredFields) {
+      const value = answers[q.key];
+      if (q.mapsTo) profile[q.mapsTo] = String(value ?? '').trim();
+      else if (value !== undefined) customAnswers[q.key] = value;
+    }
+    const emailQuestion = configuredFields.find((q) => q.mapsTo === 'email');
+    const submittedEmail = hasIdentityQuestions ? String(answers[emailQuestion.key] || '').trim() : f.email.trim();
     try {
       const { data } = await api.post(`/public/events/${slug}/register`, {
-        name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), department: f.department.trim(), academicYear: f.academicYear, rollNo: f.rollNo.trim(), answers, website: f.website,
+        ...profile, answers: customAnswers, website: f.website,
       });
       setDone(data);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -184,7 +207,7 @@ export default function Register() {
       const code = errCode(err);
       if (code === 'ALREADY_REGISTERED') {
         setFormError('This email is already registered for the event. Use “Lost your ticket?” below to get it again.');
-        setLostEmail(f.email);
+        setLostEmail(submittedEmail);
         setLostOpen(true);
       } else if (code === 'REGISTRATION_CLOSED' || code === 'EVENT_FULL') {
         setFormError(errMsg(err));
@@ -236,6 +259,26 @@ export default function Register() {
 
   const reg = event.registration;
   const closed = !reg.open;
+  const renderQuestion = (q) => (
+    <div key={q.key}>
+      {q.type === 'checkbox' ? (
+        <label className="flex items-start gap-3 text-sm text-slate-700">
+          <input type="checkbox" checked={answers[q.key] === 'true'} onChange={(e) => ans(q.key, e.target.checked ? 'true' : 'false')} className="mt-0.5 size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+          <span>{q.label}{q.required && <span className="text-red-500"> *</span>}{errors[`a_${q.key}`] && <span className="block text-xs text-red-600">{errors[`a_${q.key}`]}</span>}</span>
+        </label>
+      ) : (
+        <Field label={q.label} required={q.required} error={errors[`a_${q.key}`]}>
+          {q.type === 'select' ? (
+            <Select value={answers[q.key] || ''} onChange={(e) => ans(q.key, e.target.value)} invalid={!!errors[`a_${q.key}`]}><option value="">Select…</option>{q.options.map((o) => <option key={o}>{o}</option>)}</Select>
+          ) : q.type === 'textarea' ? (
+            <Textarea value={answers[q.key] || ''} onChange={(e) => ans(q.key, e.target.value)} maxLength={500} invalid={!!errors[`a_${q.key}`]} />
+          ) : (
+            <Input type={q.mapsTo === 'email' ? 'email' : q.mapsTo === 'phone' ? 'tel' : 'text'} value={answers[q.key] || ''} onChange={(e) => ans(q.key, e.target.value)} maxLength={500} invalid={!!errors[`a_${q.key}`]} />
+          )}
+        </Field>
+      )}
+    </div>
+  );
 
   return (
     <Shell>
@@ -275,40 +318,26 @@ export default function Register() {
                 {reg.waitlisting ? 'The event is full. We will confirm you automatically if a seat opens up.' : reg.requireApproval ? 'The organiser will review your request. You will get your QR ticket once approved.' : 'Fill in your details and your QR ticket is e-mailed to you instantly.'}
               </p>
               <form onSubmit={submit} className="space-y-4" noValidate>
-                <Field label="Full name" required error={errors.name}><Input value={f.name} onChange={set('name')} autoComplete="name" invalid={!!errors.name} /></Field>
-                <Field label="Email" required error={errors.email} hint="Your ticket is sent here."><Input type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="email" invalid={!!errors.email} /></Field>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Phone" error={errors.phone}><Input type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" invalid={!!errors.phone} /></Field>
-                  <Field label="Roll / registration no."><Input value={f.rollNo} onChange={set('rollNo')} /></Field>
-                  <Field label="Department" required error={errors.department}>
-                    <Input value={f.department} onChange={set('department')} list="dept-list" invalid={!!errors.department} />
-                    <datalist id="dept-list">{DEPARTMENTS.map((d) => <option key={d} value={d} />)}</datalist>
-                  </Field>
-                  <Field label="Year" required error={errors.academicYear}>
-                    <Select value={f.academicYear} onChange={set('academicYear')} invalid={!!errors.academicYear}><option value="">Select…</option>{YEARS.map((y) => <option key={y}>{y}</option>)}</Select>
-                  </Field>
-                </div>
-
-                {reg.fields.map((q) => (
-                  <div key={q.key}>
-                    {q.type === 'checkbox' ? (
-                      <label className="flex items-start gap-3 text-sm text-slate-700">
-                        <input type="checkbox" checked={answers[q.key] === 'true'} onChange={(e) => ans(q.key, e.target.checked ? 'true' : 'false')} className="mt-0.5 size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
-                        <span>{q.label}{q.required && <span className="text-red-500"> *</span>}{errors[`a_${q.key}`] && <span className="block text-xs text-red-600">{errors[`a_${q.key}`]}</span>}</span>
-                      </label>
-                    ) : (
-                      <Field label={q.label} required={q.required} error={errors[`a_${q.key}`]}>
-                        {q.type === 'select' ? (
-                          <Select value={answers[q.key] || ''} onChange={(e) => ans(q.key, e.target.value)} invalid={!!errors[`a_${q.key}`]}><option value="">Select…</option>{q.options.map((o) => <option key={o}>{o}</option>)}</Select>
-                        ) : q.type === 'textarea' ? (
-                          <Textarea value={answers[q.key] || ''} onChange={(e) => ans(q.key, e.target.value)} maxLength={500} invalid={!!errors[`a_${q.key}`]} />
-                        ) : (
-                          <Input value={answers[q.key] || ''} onChange={(e) => ans(q.key, e.target.value)} maxLength={500} invalid={!!errors[`a_${q.key}`]} />
-                        )}
+                {hasIdentityQuestions ? (
+                  reg.fields.map(renderQuestion)
+                ) : (
+                  <>
+                    <Field label="Full name" required error={errors.name}><Input value={f.name} onChange={set('name')} autoComplete="name" invalid={!!errors.name} /></Field>
+                    <Field label="Email" required error={errors.email} hint="Your ticket is sent here."><Input type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="email" invalid={!!errors.email} /></Field>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field label="Phone" error={errors.phone}><Input type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" invalid={!!errors.phone} /></Field>
+                      <Field label="Roll / registration no."><Input value={f.rollNo} onChange={set('rollNo')} /></Field>
+                      <Field label="Department" required error={errors.department}>
+                        <Input value={f.department} onChange={set('department')} list="dept-list" invalid={!!errors.department} />
+                        <datalist id="dept-list">{DEPARTMENTS.map((d) => <option key={d} value={d} />)}</datalist>
                       </Field>
-                    )}
-                  </div>
-                ))}
+                      <Field label="Year" required error={errors.academicYear}>
+                        <Select value={f.academicYear} onChange={set('academicYear')} invalid={!!errors.academicYear}><option value="">Select…</option>{YEARS.map((y) => <option key={y}>{y}</option>)}</Select>
+                      </Field>
+                    </div>
+                    {reg.fields.map(renderQuestion)}
+                  </>
+                )}
 
                 {/* honeypot: hidden from people, irresistible to bots */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
