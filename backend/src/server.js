@@ -9,7 +9,7 @@ async function main() {
   await Promise.all([Coordinator, Event, Student, EventRegistration, Attendance].map((m) => m.init()));
 
   const server = createApp().listen(env.PORT, () => {
-    console.log(`EventQR API listening on :${env.PORT} (${env.NODE_ENV})`);
+    console.log(`Tixora API listening on :${env.PORT} (${env.NODE_ENV})`);
     console.log(mailConfigured ? 'Ticket e-mail: SMTP configured' : 'Ticket e-mail: SMTP not configured (tickets are shown on screen only)');
   });
 

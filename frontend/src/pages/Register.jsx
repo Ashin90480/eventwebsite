@@ -20,7 +20,7 @@ function Shell({ children }) {
           <span className="flex items-center gap-1.5 text-xs text-white/60"><Lock className="size-3" /> Secure registration</span>
         </div>
         {children}
-        <p className="mt-8 text-center text-xs text-slate-400">Powered by EventQR</p>
+        <p className="mt-8 text-center text-xs text-slate-400">Powered by Tixora</p>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { loadEvent } from '../middleware/auth.js';
 import { Attendance, AuditLog, Event, EventRegistration } from '../models/index.js';
 import { countsFor, serializeEvent } from '../services/eventView.js';
+import { claimEventCreation, releaseEventCreation } from '../services/eventQuota.js';
 import { promoteWaitlist } from '../services/registrations.js';
 import { audit } from '../utils/audit.js';
 import { AppError, escapeRegex, makeSlug, pageParams } from '../utils/helpers.js';
@@ -118,7 +119,14 @@ router.post('/', async (req, res) => {
     slug: makeSlug(data.name),
   });
   applyRegistration(ev, data.registration);
-  await ev.save();
+  const quotaClaimed = req.user.role !== 'admin';
+  if (quotaClaimed) await claimEventCreation(req.user._id);
+  try {
+    await ev.save();
+  } catch (err) {
+    if (quotaClaimed) await releaseEventCreation(req.user._id);
+    throw err;
+  }
   await audit(req, ev, 'event.create', ev.name);
   res.status(201).json({ event: serializeEvent(ev, (await countsFor([ev._id])).get(String(ev._id))) });
 });

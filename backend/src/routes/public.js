@@ -206,7 +206,7 @@ router.get('/tickets/:code/calendar.ics', async (req, res) => {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//EventQR//Ticket//EN',
+    'PRODID:-//Tixora//Ticket//EN',
     'BEGIN:VEVENT',
     `UID:${reg.registrationId}@eventqr`,
     `DTSTAMP:${icsDate(new Date())}`,

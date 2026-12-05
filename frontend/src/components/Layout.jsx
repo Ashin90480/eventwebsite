@@ -119,7 +119,7 @@ export default function Layout() {
           <Menu className="size-5" />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-ink">{event?.name || 'EventQR'}</p>
+          <p className="truncate text-sm font-bold text-ink">{event?.name || 'Tixora'}</p>
         </div>
         <NavLink to="/scanner" className="rounded-lg bg-brand-600 p-2 text-white" aria-label="Open scanner">
           <ScanLine className="size-4" />

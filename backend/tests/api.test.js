@@ -11,6 +11,12 @@ let M; // models
 let qr; // qrToken utils
 let tokenA;
 let tokenB;
+let tokenAdmin;
+let tokenLimited;
+let tokenRace;
+let tokenLegacy;
+let limitedCoordinatorId;
+let legacyCoordinatorId;
 
 const HOUR = 3600000;
 const api = (method, path, token) => {
@@ -75,13 +81,23 @@ before(async () => {
   await Promise.all([M.Coordinator, M.Event, M.Student, M.EventRegistration, M.Attendance].map((m) => m.init()));
   const hash = await bcrypt.hash('Password@123', 4);
   await M.Coordinator.create([
-    { name: 'Coord A', email: 'a@college.edu', passwordHash: hash },
-    { name: 'Coord B', email: 'b@college.edu', passwordHash: hash },
+    { name: 'Coord A', email: 'a@college.edu', passwordHash: hash, eventCreationLimit: 100 },
+    { name: 'Coord B', email: 'b@college.edu', passwordHash: hash, eventCreationLimit: 100 },
+    { name: 'Admin', email: 'admin@college.edu', passwordHash: hash, role: 'admin' },
+    { name: 'Limited Coord', email: 'limited@college.edu', passwordHash: hash },
+    { name: 'Race Coord', email: 'race@college.edu', passwordHash: hash },
+    { name: 'Legacy Coord', email: 'legacy@college.edu', passwordHash: hash },
   ]);
+  limitedCoordinatorId = (await M.Coordinator.findOne({ email: 'limited@college.edu' }))._id;
+  legacyCoordinatorId = (await M.Coordinator.findOne({ email: 'legacy@college.edu' }))._id;
   app = (await import('../src/app.js')).createApp();
   assert.equal((await import('../src/config/env.js')).mailConfigured, false);
   tokenA = await login('a@college.edu', 'Password@123');
   tokenB = await login('b@college.edu', 'Password@123');
+  tokenAdmin = await login('admin@college.edu', 'Password@123');
+  tokenLimited = await login('limited@college.edu', 'Password@123');
+  tokenRace = await login('race@college.edu', 'Password@123');
+  tokenLegacy = await login('legacy@college.edu', 'Password@123');
 });
 
 after(async () => {
@@ -92,7 +108,11 @@ after(async () => {
 
 describe('CORS', () => {
   it('allows the production frontend and configured local origin', async () => {
-    for (const origin of ['http://localhost:5173', 'https://eventwebsite-tawny.vercel.app']) {
+    for (const origin of [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'https://eventwebsite-tawny.vercel.app',
+    ]) {
       const res = await request(app)
         .options('/api/auth/login')
         .set('Origin', origin)
@@ -199,6 +219,184 @@ describe('events', () => {
     assert.equal((await api('delete', `/api/events/${ev.id}`, tokenA)).status, 200);
     assert.equal(await M.EventRegistration.countDocuments({ eventId: ev.id }), 0);
     assert.equal(await M.Attendance.countDocuments({ eventId: ev.id }), 0);
+  });
+});
+
+describe('event creation limits', () => {
+  it('lets admins create coordinators, update sign-in details, reset passwords and set exact limits', async () => {
+    const forbiddenCreate = await api('post', '/api/admin/coordinators', tokenA).send({
+      name: 'Managed Coordinator',
+      email: 'managed@college.edu',
+      password: 'InitialPass@123',
+      eventCreationLimit: 3,
+    });
+    assert.equal(forbiddenCreate.status, 403);
+
+    const created = await api('post', '/api/admin/coordinators', tokenAdmin).send({
+      name: 'Managed Coordinator',
+      email: 'managed@college.edu',
+      password: 'InitialPass@123',
+      eventCreationLimit: 3,
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.item.eventCreationLimit, 3);
+    assert.equal(created.body.item.eventCreationCount, 0);
+    assert.equal('passwordHash' in created.body.item, false);
+
+    const initialLogin = await api('post', '/api/auth/login').send({
+      email: 'managed@college.edu',
+      password: 'InitialPass@123',
+    });
+    assert.equal(initialLogin.status, 200);
+
+    await makeEvent(initialLogin.body.token, { name: 'Managed Event One' });
+    await makeEvent(initialLogin.body.token, { name: 'Managed Event Two' });
+    const coordinatorPath = `/api/admin/coordinators/${created.body.item.id}`;
+    const belowUsed = await api('patch', coordinatorPath, tokenAdmin).send({
+      name: 'Managed Coordinator Updated',
+      email: 'managed.updated@college.edu',
+      newPassword: 'ResetPassword@123',
+      eventCreationLimit: 1,
+    });
+    assert.equal(belowUsed.status, 400);
+    assert.equal(belowUsed.body.error.code, 'LIMIT_BELOW_USED');
+
+    const updated = await api('patch', coordinatorPath, tokenAdmin).send({
+      name: 'Managed Coordinator Updated',
+      email: 'managed.updated@college.edu',
+      newPassword: 'ResetPassword@123',
+      eventCreationLimit: 2,
+    });
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+    assert.equal(updated.body.item.name, 'Managed Coordinator Updated');
+    assert.equal(updated.body.item.email, 'managed.updated@college.edu');
+    assert.equal(updated.body.item.eventCreationCount, 2);
+    assert.equal(updated.body.item.eventCreationLimit, 2);
+    assert.equal('passwordHash' in updated.body.item, false);
+
+    const oldLogin = await api('post', '/api/auth/login').send({
+      email: 'managed@college.edu',
+      password: 'InitialPass@123',
+    });
+    assert.equal(oldLogin.status, 401);
+    const resetLogin = await api('post', '/api/auth/login').send({
+      email: 'managed.updated@college.edu',
+      password: 'ResetPassword@123',
+    });
+    assert.equal(resetLogin.status, 200);
+
+    const blocked = await api('post', '/api/events', resetLogin.body.token).send({
+      name: 'Over Limit Event',
+      startAt: new Date(Date.now() - HOUR).toISOString(),
+      endAt: new Date(Date.now() + HOUR).toISOString(),
+    });
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.body.error.code, 'EVENT_LIMIT_REACHED');
+  });
+
+  it('limits coordinators to one creation, keeps edits available, and lets admins grant another slot', async () => {
+    const first = await makeEvent(tokenLimited);
+    for (const name of ['Edited once', 'Edited again']) {
+      const edit = await api('put', `/api/events/${first.id}`, tokenLimited).send({ name });
+      assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    }
+
+    const nextEvent = {
+      name: 'Second Event',
+      startAt: new Date(Date.now() - HOUR).toISOString(),
+      endAt: new Date(Date.now() + HOUR).toISOString(),
+    };
+    const blockedWhileEventExists = await api('post', '/api/events', tokenLimited).send(nextEvent);
+    assert.equal(blockedWhileEventExists.status, 403);
+    assert.equal(blockedWhileEventExists.body.error.code, 'EVENT_LIMIT_REACHED');
+
+    assert.equal((await api('delete', `/api/events/${first.id}`, tokenLimited)).status, 200);
+    const blockedAfterDeletion = await api('post', '/api/events', tokenLimited).send(nextEvent);
+    assert.equal(blockedAfterDeletion.status, 403);
+    assert.equal(blockedAfterDeletion.body.error.code, 'EVENT_LIMIT_REACHED');
+
+    const forbiddenGrant = await api('post', `/api/admin/coordinators/${limitedCoordinatorId}/event-slot`, tokenA);
+    assert.equal(forbiddenGrant.status, 403);
+
+    const list = await api('get', '/api/admin/coordinators', tokenAdmin);
+    assert.equal(list.status, 200);
+    const limited = list.body.items.find((item) => item.email === 'limited@college.edu');
+    assert.equal(limited.eventCreationCount, 1);
+    assert.equal(limited.eventCreationLimit, 1);
+    assert.equal(limited.remaining, 0);
+
+    const grant = await api('post', `/api/admin/coordinators/${limitedCoordinatorId}/event-slot`, tokenAdmin);
+    assert.equal(grant.status, 200, JSON.stringify(grant.body));
+    assert.equal(grant.body.eventCreationLimit, 2);
+    assert.equal((await makeEvent(tokenLimited, { name: 'Second Event' })).name, 'Second Event');
+  });
+
+  it('does not limit admin event creation', async () => {
+    assert.equal((await makeEvent(tokenAdmin)).name, 'Test Event');
+    assert.equal((await makeEvent(tokenAdmin, { name: 'Another Admin Event' })).name, 'Another Admin Event');
+  });
+
+  it('atomically enforces the final slot for simultaneous requests', async () => {
+    const now = Date.now();
+    const responses = await Promise.all(
+      ['Race Event One', 'Race Event Two'].map((name) =>
+        api('post', '/api/events', tokenRace).send({
+          name,
+          startAt: new Date(now - HOUR).toISOString(),
+          endAt: new Date(now + HOUR).toISOString(),
+        }),
+      ),
+    );
+    assert.deepEqual(responses.map((response) => response.status).sort(), [201, 403]);
+    assert.equal(responses.find((response) => response.status === 403).body.error.code, 'EVENT_LIMIT_REACHED');
+  });
+
+  it('initializes existing coordinators from their current event count', async () => {
+    await makeEvent(tokenLegacy);
+    await M.Coordinator.collection.updateOne(
+      { _id: legacyCoordinatorId },
+      { $unset: { eventCreationCount: '', eventCreationLimit: '' } },
+    );
+
+    const list = await api('get', '/api/admin/coordinators', tokenAdmin);
+    const legacy = list.body.items.find((item) => item.email === 'legacy@college.edu');
+    assert.equal(legacy.eventCreationCount, 1);
+    assert.equal(legacy.eventCreationLimit, 1);
+
+    const blocked = await api('post', '/api/events', tokenLegacy).send({
+      name: 'Legacy Second Event',
+      startAt: new Date(Date.now() - HOUR).toISOString(),
+      endAt: new Date(Date.now() + HOUR).toISOString(),
+    });
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.body.error.code, 'EVENT_LIMIT_REACHED');
+  });
+
+  it("reconciles persisted default quota values with a coordinator's existing events", async () => {
+    await M.Event.create({
+      coordinatorId: legacyCoordinatorId,
+      name: 'Pre-quota Event',
+      startAt: new Date(Date.now() - HOUR),
+      endAt: new Date(Date.now() + HOUR),
+    });
+    await M.Coordinator.collection.updateOne(
+      { _id: legacyCoordinatorId },
+      { $set: { eventCreationCount: 0, eventCreationLimit: 1 } },
+    );
+
+    const list = await api('get', '/api/admin/coordinators', tokenAdmin);
+    const legacy = list.body.items.find((item) => item.email === 'legacy@college.edu');
+    assert.equal(legacy.eventCreationCount, 2);
+    assert.equal(legacy.eventCreationLimit, 2);
+    assert.equal(legacy.remaining, 0);
+
+    const blocked = await api('post', '/api/events', tokenLegacy).send({
+      name: 'Unpermitted Event',
+      startAt: new Date(Date.now() - HOUR).toISOString(),
+      endAt: new Date(Date.now() + HOUR).toISOString(),
+    });
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.body.error.code, 'EVENT_LIMIT_REACHED');
   });
 });
 

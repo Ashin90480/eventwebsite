@@ -40,6 +40,7 @@ const productionRuntime = env.NODE_ENV === 'production' || process.env.RENDER ==
 export const clientOrigins = [
   ...new Set([
     ...configuredClientOrigins,
+    ...(!productionRuntime ? ['http://127.0.0.1:5173'] : []),
     productionClientOrigin,
   ]),
 ];

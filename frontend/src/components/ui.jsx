@@ -336,7 +336,7 @@ export function Logo({ light = false, size = 'md' }) {
           <path d="M7 7h7v7H7zM18 7h7v7h-7zM7 18h7v7H7zM18 18h3v3h-3zM22 22h3v3h-3z" fill="white" />
         </svg>
       </span>
-      <span className={cx('text-lg font-bold tracking-tight', light ? 'text-white' : 'text-ink')}>EventQR</span>
+      <span className={cx('text-lg font-bold tracking-tight', light ? 'text-white' : 'text-ink')}>Tixora</span>
     </span>
   );
 }

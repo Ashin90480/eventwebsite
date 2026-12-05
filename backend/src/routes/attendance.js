@@ -66,7 +66,7 @@ router.put('/state', async (req, res) => {
 router.post('/scan', async (req, res) => {
   const { token } = z.object({ token: z.string().max(200) }).parse(req.body);
   const trimmed = token.trim();
-  if (!isWellFormed(trimmed)) throw new AppError(400, 'INVALID_QR', 'This is not an EventQR code.');
+  if (!isWellFormed(trimmed)) throw new AppError(400, 'INVALID_QR', 'This is not a Tixora code.');
 
   const reg = await EventRegistration.findOne({ qrTokenHash: hashToken(trimmed) });
   if (!reg) throw new AppError(400, 'INVALID_QR', 'Unrecognised QR code.');

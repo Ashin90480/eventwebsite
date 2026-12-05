@@ -5,6 +5,7 @@ import { clientOrigins } from './config/env.js';
 import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { apiLimiter } from './middleware/limiters.js';
+import adminRouter from './routes/admin.js';
 import authRouter from './routes/auth.js';
 import dashboardRouter from './routes/dashboard.js';
 import eventsRouter from './routes/events.js';
@@ -24,6 +25,7 @@ export function createApp() {
   app.use('/api', apiLimiter);
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
+  app.use('/api/admin', requireAuth, adminRouter);
   app.use('/api/dashboard', requireAuth, dashboardRouter);
   app.use('/api/events', requireAuth, eventsRouter);
 

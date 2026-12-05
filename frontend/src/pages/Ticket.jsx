@@ -142,7 +142,7 @@ function Frame({ children }) {
       <div className="mx-auto max-w-md">
         <div className="mb-5 flex justify-center"><Logo /></div>
         {children}
-        <p className="mt-6 text-center text-xs text-slate-400">Powered by EventQR</p>
+        <p className="mt-6 text-center text-xs text-slate-400">Powered by Tixora</p>
       </div>
     </div>
   );

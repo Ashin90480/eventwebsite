@@ -1,4 +1,4 @@
-# EventQR
+# Tixora
 
 College event management with QR attendance. Coordinators create events, import registered students from a Google Forms sheet (CSV/Excel), give every student a personal QR code, scan attendance from a phone, and download reports.
 
@@ -69,6 +69,10 @@ npm run create-coordinator -- --name "Dr. A. Rao" --email rao@college.edu
 
 The password is typed at a hidden prompt (min. 10 characters), hashed with bcrypt (cost 12) and never written to disk or shell history. Running it again for the same email resets that password.
 
+### Coordinator event limits
+
+New coordinators can create one event by default. Admins can create coordinator accounts, update their name and sign-in email, reset their password, and set the total event limit from **Settings → Manage coordinators**. The limit cannot be lower than the number of slots already used; deleting an event does not restore a slot. Admin accounts are not subject to coordinator limits.
+
 ### Camera / HTTPS
 
 Browsers only allow camera access on `https://` pages (or `localhost`). Vercel and Render both serve HTTPS by default. To test on a phone during development, use a tunnel (e.g. `ngrok http 5173`) rather than your LAN IP.
@@ -127,6 +131,10 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need `Authori
 | `GET /api/auth/config` | `{demoLogin}` |
 | `GET /api/dashboard` | Totals, upcoming, recent, recent check-ins |
 | `GET/POST /api/events` | List (search, status, paging) / create |
+| `GET /api/admin/coordinators` | Admin-only list of coordinator event usage |
+| `POST /api/admin/coordinators` | Admin-only create coordinator with sign-in details and event limit |
+| `PATCH /api/admin/coordinators/:id` | Admin-only update coordinator name/email, optionally reset password, and set total event limit |
+| `POST /api/admin/coordinators/:id/event-slot` | Admin-only grant of one additional event creation |
 | `GET/PUT/DELETE /api/events/:eventId` | Detail / edit / delete (cascades registrations + attendance) |
 | `GET /api/events/:eventId/audit` | Last 100 audit entries |
 | `GET/POST /api/events/:eventId/registrations` | Roster (search, department, academicYear, status, sort, page) / add participant |

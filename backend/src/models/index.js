@@ -13,6 +13,8 @@ const coordinatorSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['coordinator', 'admin'], default: 'coordinator' },
+    eventCreationCount: { type: Number, default: 0, min: 0 },
+    eventCreationLimit: { type: Number, default: 1, min: 1 },
     active: { type: Boolean, default: true },
   },
   { timestamps: true },

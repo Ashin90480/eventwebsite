@@ -31,7 +31,7 @@ const when = (d) =>
 const senderAddress = () => {
   const configured = env.MAIL_FROM?.trim();
   if (configured && !/@(?:yourcollege\.edu|eventqr\.local)\b/i.test(configured)) return configured;
-  return env.SMTP_USER || 'EventQR <no-reply@eventqr.local>';
+  return env.SMTP_USER || 'Tixora <no-reply@eventqr.local>';
 };
 
 /**
